@@ -24,7 +24,7 @@
 
   
 
-  <title>Linux Makefile 详细入门：规则、变量、函数与常见符号 | afterTvT 的博客</title>
+  <title>Linux Makefile 与 CMake 速查：语法、常用 API 和构建实例 | afterTvT 的博客</title>
 
   
 
@@ -101,7 +101,7 @@
     <div class="header-content">
       <div class="post-text layout-block">
         <div class="layout-margin">
-          <h1 class="title-wrap">Linux Makefile 详细入门：规则、变量、函数与常见符号</h1>
+          <h1 class="title-wrap">Linux Makefile 与 CMake 速查：语法、常用 API 和构建实例</h1>
           <h2 class="title-sub-wrap">
             <strong>afterTvT</strong>
             <span>发布于</span>
@@ -120,9 +120,9 @@
   
     <li><a href="/tags/Makefile/">🏷️ Makefile</a></li>
   
-    <li><a href="/tags/GCC/">🏷️ GCC</a></li>
+    <li><a href="/tags/CMake/">🏷️ CMake</a></li>
   
-    <li><a href="/tags/C-C/">🏷️ C/C++</a></li>
+    <li><a href="/tags/GCC/">🏷️ GCC</a></li>
   
 </ul>
         </div>
@@ -147,43 +147,17 @@
       
       
       <section class="article-entry markdown-body layout-margin content-padding--large soft-size--large soft-style--box">
-        <p>写 Linux C&#x2F;C++ 项目时，真正让人头疼的往往不是某一条 <code>gcc</code> 命令，而是：文件一多，哪些文件需要重新编译、链接顺序是什么、头文件改了要不要全量编译、调试版和发布版怎么切换。<code>Makefile</code> 解决的就是这些重复劳动。</p>
-<p>这篇文章不只给一个模板，而是从语法和执行过程开始，把常见规则、变量、函数、自动变量以及各种符号讲清楚。读完以后，应该能看懂大多数项目里的 Makefile，也能自己从零写出一个可维护的版本。</p>
+        <p>Makefile 和 CMake 都是 C&#x2F;C++ 项目常用的构建工具。本文只保留日常开发最常用的语法和命令，方便快速查阅。</p>
 <span id="more"></span>
 
-<h2 id="一、Makefile-到底解决什么问题"><a href="#一、Makefile-到底解决什么问题" class="headerlink" title="一、Makefile 到底解决什么问题"></a>一、Makefile 到底解决什么问题</h2><p>假设项目目录如下：</p>
-<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br></pre></td><td class="code"><pre><span class="line">demo/</span><br><span class="line">├── Makefile</span><br><span class="line">├── include/</span><br><span class="line">│   └── math_utils.h</span><br><span class="line">└── src/</span><br><span class="line">    ├── main.c</span><br><span class="line">    └── math_utils.c</span><br></pre></td></tr></table></figure>
+<h2 id="一、Makefile-基本格式"><a href="#一、Makefile-基本格式" class="headerlink" title="一、Makefile 基本格式"></a>一、Makefile 基本格式</h2><figure class="highlight make"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line"><span class="section">目标: 依赖</span></span><br><span class="line">\t命令</span><br></pre></td></tr></table></figure>
 
-<p>手动编译通常需要写：</p>
-<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line">gcc -Iinclude -Wall -g -c src/main.c -o build/main.o</span><br><span class="line">gcc -Iinclude -Wall -g -c src/math_utils.c -o build/math_utils.o</span><br><span class="line">gcc build/main.o build/math_utils.o -o build/demo</span><br></pre></td></tr></table></figure>
+<p>命令前必须是 <strong>Tab</strong>，不能用空格。</p>
+<figure class="highlight make"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br></pre></td><td class="code"><pre><span class="line">CC := gcc</span><br><span class="line">CFLAGS := -Wall -g -Iinclude</span><br><span class="line"></span><br><span class="line"><span class="section">app: main.o math.o</span></span><br><span class="line">\t<span class="variable">$(CC)</span> <span class="variable">$^</span> -o <span class="variable">$@</span></span><br><span class="line"></span><br><span class="line"><span class="section">main.o: main.c</span></span><br><span class="line">\t<span class="variable">$(CC)</span> <span class="variable">$(CFLAGS)</span> -c <span class="variable">$&lt;</span> -o <span class="variable">$@</span></span><br><span class="line"></span><br><span class="line"><span class="section">math.o: math.c</span></span><br><span class="line">\t<span class="variable">$(CC)</span> <span class="variable">$(CFLAGS)</span> -c <span class="variable">$&lt;</span> -o <span class="variable">$@</span></span><br><span class="line"></span><br><span class="line"><span class="meta"><span class="keyword">.PHONY</span>: clean</span></span><br><span class="line"><span class="section">clean:</span></span><br><span class="line">\trm -f app *.o</span><br></pre></td></tr></table></figure>
 
-<p>当只修改了 <code>main.c</code> 时，<code>math_utils.c</code> 没有必要重新编译。Make 会比较目标文件和依赖文件的修改时间，只重新执行受影响的规则，然后再完成链接。它的核心思想可以概括成：</p>
-<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br></pre></td><td class="code"><pre><span class="line">目标文件较旧，或者目标不存在</span><br><span class="line">        ↓</span><br><span class="line">先更新依赖</span><br><span class="line">        ↓</span><br><span class="line">执行生成目标的命令</span><br></pre></td></tr></table></figure>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br></pre></td><td class="code"><pre><span class="line">make          <span class="comment"># 默认目标</span></span><br><span class="line">make app      <span class="comment"># 指定目标</span></span><br><span class="line">make clean    <span class="comment"># 清理</span></span><br><span class="line">make -j4      <span class="comment"># 并行编译</span></span><br><span class="line">make -n       <span class="comment"># 只打印命令</span></span><br><span class="line">make -B       <span class="comment"># 强制重编译</span></span><br></pre></td></tr></table></figure>
 
-<h2 id="二、最基本的-Makefile-格式"><a href="#二、最基本的-Makefile-格式" class="headerlink" title="二、最基本的 Makefile 格式"></a>二、最基本的 Makefile 格式</h2><p>Makefile 的基本语法是：</p>
-<figure class="highlight make"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line"><span class="section">目标: 依赖1 依赖2 ...</span></span><br><span class="line">&lt;Tab&gt;命令1</span><br><span class="line">&lt;Tab&gt;命令2</span><br></pre></td></tr></table></figure>
-
-<p>例如：</p>
-<figure class="highlight make"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br></pre></td><td class="code"><pre><span class="line"><span class="section">hello: main.o</span></span><br><span class="line">	gcc main.o -o hello</span><br><span class="line"></span><br><span class="line"><span class="section">main.o: main.c</span></span><br><span class="line">	gcc -c main.c -o main.o</span><br></pre></td></tr></table></figure>
-
-<p>这里有三个关键点：</p>
-<ol>
-<li><code>hello</code> 是目标，表示最终要生成的文件或要执行的动作。</li>
-<li><code>main.o</code> 是 <code>hello</code> 的依赖。生成 <code>hello</code> 前，Make 会先确保 <code>main.o</code> 是最新的。</li>
-<li>命令行前必须是真正的 Tab，不能用空格替代。遇到 <code>missing separator</code>，第一时间检查这里。</li>
-</ol>
-<p>运行：</p>
-<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line">make          <span class="comment"># 默认执行第一个目标</span></span><br><span class="line">make hello    <span class="comment"># 指定执行 hello</span></span><br><span class="line">make -n hello <span class="comment"># 只打印将要执行的命令，不真正执行</span></span><br></pre></td></tr></table></figure>
-
-<p>目标不一定是文件，也可以是动作，例如 <code>clean</code>。这种目标通常要声明为伪目标：</p>
-<figure class="highlight make"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line"><span class="meta"><span class="keyword">.PHONY</span>: clean</span></span><br><span class="line"><span class="section">clean:</span></span><br><span class="line">	rm -rf build</span><br></pre></td></tr></table></figure>
-
-<p>如果当前目录里恰好有一个名为 <code>clean</code> 的文件，没有 <code>.PHONY</code> 时 Make 可能会认为目标已经完成，从而不执行命令。</p>
-<h2 id="三、从一个可用模板开始"><a href="#三、从一个可用模板开始" class="headerlink" title="三、从一个可用模板开始"></a>三、从一个可用模板开始</h2><p>下面是一个适合小型 C 项目的模板：</p>
-<figure class="highlight make"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br></pre></td><td class="code"><pre><span class="line">CC      := gcc</span><br><span class="line">CFLAGS  := -Wall -Wextra -g -Iinclude</span><br><span class="line">LDFLAGS :=</span><br><span class="line">TARGET  := build/demo</span><br><span class="line"></span><br><span class="line">SRC := <span class="variable">$(<span class="built_in">wildcard</span> src/*.c)</span></span><br><span class="line">OBJ := <span class="variable">$(<span class="built_in">patsubst</span> src/%.c,build/%.o,<span class="variable">$(SRC)</span>)</span></span><br><span class="line"></span><br><span class="line"><span class="meta"><span class="keyword">.PHONY</span>: all clean run</span></span><br><span class="line"></span><br><span class="line"><span class="section">all: <span class="variable">$(TARGET)</span></span></span><br><span class="line"></span><br><span class="line"><span class="variable">$(TARGET)</span>: <span class="variable">$(OBJ)</span></span><br><span class="line">	@mkdir -p $(@D)</span><br><span class="line">	<span class="variable">$(CC)</span> <span class="variable">$(LDFLAGS)</span> <span class="variable">$^</span> -o <span class="variable">$@</span></span><br><span class="line"></span><br><span class="line"><span class="section">build/%.o: src/%.c</span></span><br><span class="line">	@mkdir -p $(@D)</span><br><span class="line">	<span class="variable">$(CC)</span> <span class="variable">$(CFLAGS)</span> -MMD -MP -c <span class="variable">$&lt;</span> -o <span class="variable">$@</span></span><br><span class="line"></span><br><span class="line"><span class="keyword">-include</span> $(OBJ:.o=.d)</span><br><span class="line"></span><br><span class="line"><span class="section">run: <span class="variable">$(TARGET)</span></span></span><br><span class="line">	./<span class="variable">$(TARGET)</span></span><br><span class="line"></span><br><span class="line"><span class="section">clean:</span></span><br><span class="line">	rm -rf build</span><br></pre></td></tr></table></figure>
-
-<p>它包含了几个非常常用的设计：</p>
-<table>
+<h2 id="二、Makefile-常见符号"><a href="#二、Makefile-常见符号" class="headerlink" title="二、Makefile 常见符号"></a>二、Makefile 常见符号</h2><table>
 <thead>
 <tr>
 <th>写法</th>
@@ -191,345 +165,137 @@
 </tr>
 </thead>
 <tbody><tr>
-<td><code>CC := gcc</code></td>
-<td>定义 C 编译器</td>
-</tr>
-<tr>
-<td><code>$(wildcard src/*.c)</code></td>
-<td>找出 <code>src</code> 下的所有 C 文件</td>
-</tr>
-<tr>
-<td><code>patsubst</code></td>
-<td>把 <code>.c</code> 文件名批量转换为 <code>.o</code></td>
-</tr>
-<tr>
-<td><code>build/%.o: src/%.c</code></td>
-<td>一条模式规则匹配所有源文件</td>
-</tr>
-<tr>
-<td><code>$^</code></td>
-<td>当前规则的全部依赖</td>
-</tr>
-<tr>
-<td><code>$&lt;</code></td>
-<td>当前规则的第一个依赖</td>
+<td><code>$(VAR)</code></td>
+<td>引用变量</td>
 </tr>
 <tr>
 <td><code>$@</code></td>
-<td>当前规则的目标</td>
-</tr>
-<tr>
-<td><code>$(@D)</code></td>
-<td>目标所在目录</td>
-</tr>
-<tr>
-<td><code>-include</code></td>
-<td>依赖文件不存在时不报错</td>
-</tr>
-</tbody></table>
-<h2 id="四、变量：-有什么区别"><a href="#四、变量：-有什么区别" class="headerlink" title="四、变量：=, :=, ?=, += 有什么区别"></a>四、变量：<code>=</code>, <code>:=</code>, <code>?=</code>, <code>+=</code> 有什么区别</h2><h3 id="1-递归展开变量："><a href="#1-递归展开变量：" class="headerlink" title="1. 递归展开变量：="></a>1. 递归展开变量：<code>=</code></h3><figure class="highlight make"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br></pre></td><td class="code"><pre><span class="line">CC = gcc</span><br><span class="line">PROGRAM = <span class="variable">$(CC)</span> main.c</span><br><span class="line">CC = clang</span><br><span class="line"></span><br><span class="line"><span class="section">show:</span></span><br><span class="line">	@echo <span class="variable">$(PROGRAM)</span></span><br></pre></td></tr></table></figure>
-
-<p>输出是 <code>clang main.c</code>。<code>=</code> 右边的内容不会立刻展开，而是在变量真正使用时再展开，所以也叫递归展开或延迟展开。</p>
-<h3 id="2-立即展开变量："><a href="#2-立即展开变量：" class="headerlink" title="2. 立即展开变量：:="></a>2. 立即展开变量：<code>:=</code></h3><figure class="highlight make"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line">CC := gcc</span><br><span class="line">PROGRAM := <span class="variable">$(CC)</span> main.c</span><br><span class="line">CC := clang</span><br></pre></td></tr></table></figure>
-
-<p>此时 <code>PROGRAM</code> 仍然是 <code>gcc main.c</code>。<code>:=</code> 在定义变量的那一刻就计算右侧表达式。文件列表、固定编译选项通常使用 <code>:=</code> 更直观。</p>
-<h3 id="3-默认赋值："><a href="#3-默认赋值：" class="headerlink" title="3. 默认赋值：?="></a>3. 默认赋值：<code>?=</code></h3><figure class="highlight make"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">CC ?= gcc</span><br></pre></td></tr></table></figure>
-
-<p>只有在外部没有传入 <code>CC</code> 时才使用 <code>gcc</code>。因此可以这样临时切换编译器：</p>
-<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">make CC=clang</span><br></pre></td></tr></table></figure>
-
-<h3 id="4-追加内容："><a href="#4-追加内容：" class="headerlink" title="4. 追加内容：+="></a>4. 追加内容：<code>+=</code></h3><figure class="highlight make"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">CFLAGS := -Wall</span><br><span class="line">CFLAGS += -O2</span><br></pre></td></tr></table></figure>
-
-<p>最终 <code>CFLAGS</code> 是 <code>-Wall -O2</code>。它比手动重复写变量更容易维护。</p>
-<h3 id="5-命令行变量优先级"><a href="#5-命令行变量优先级" class="headerlink" title="5. 命令行变量优先级"></a>5. 命令行变量优先级</h3><p>命令行传入的变量通常会覆盖 Makefile 中的普通赋值：</p>
-<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">make CFLAGS=<span class="string">&quot;-Wall -O0 -g&quot;</span></span><br></pre></td></tr></table></figure>
-
-<p>如果确实需要强制覆盖命令行变量，可以使用 <code>override</code>，但一般不建议随意使用，因为这会降低调用者的可配置性。</p>
-<h2 id="五、自动变量：规则命令里的-等符号"><a href="#五、自动变量：规则命令里的-等符号" class="headerlink" title="五、自动变量：规则命令里的 $@ 等符号"></a>五、自动变量：规则命令里的 <code>$@</code> 等符号</h2><p>自动变量只在规则的命令部分有效，常见的有：</p>
-<table>
-<thead>
-<tr>
-<th>自动变量</th>
-<th>意义</th>
-<th>示例</th>
-</tr>
-</thead>
-<tbody><tr>
-<td><code>$@</code></td>
-<td>当前目标名</td>
-<td><code>build/app</code></td>
+<td>当前目标</td>
 </tr>
 <tr>
 <td><code>$&lt;</code></td>
-<td>第一个依赖文件</td>
-<td><code>src/main.c</code></td>
+<td>第一个依赖</td>
 </tr>
 <tr>
 <td><code>$^</code></td>
-<td>所有依赖文件，自动去重</td>
-<td><code>build/main.o build/log.o</code></td>
+<td>全部依赖</td>
 </tr>
 <tr>
-<td><code>$+</code></td>
-<td>所有依赖文件，保留重复项</td>
-<td>链接库顺序特殊时有用</td>
+<td><code>%</code></td>
+<td>模式匹配符</td>
 </tr>
 <tr>
-<td><code>$?</code></td>
-<td>比目标更新的依赖文件</td>
-<td>增量归档时常用</td>
+<td><code>$$</code></td>
+<td>把 <code>$</code> 传给 Shell</td>
 </tr>
 <tr>
-<td><code>$*</code></td>
-<td>模式匹配得到的 stem</td>
-<td><code>main</code></td>
+<td><code>@</code></td>
+<td>不显示命令</td>
 </tr>
 <tr>
-<td><code>$(@D)</code></td>
-<td>目标所在目录</td>
-<td><code>build</code></td>
+<td><code>-</code></td>
+<td>忽略命令错误</td>
 </tr>
 <tr>
-<td><code>$(@F)</code></td>
-<td>目标的文件名部分</td>
-<td><code>app</code></td>
+<td><code>=</code></td>
+<td>延迟展开赋值</td>
+</tr>
+<tr>
+<td><code>:=</code></td>
+<td>立即展开赋值</td>
+</tr>
+<tr>
+<td><code>?=</code></td>
+<td>未定义时才赋值</td>
+</tr>
+<tr>
+<td><code>+=</code></td>
+<td>追加变量内容</td>
+</tr>
+<tr>
+<td><code>.PHONY</code></td>
+<td>声明伪目标</td>
 </tr>
 </tbody></table>
-<p>例如：</p>
-<figure class="highlight make"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line"><span class="section">app: main.o log.o</span></span><br><span class="line">	<span class="variable">$(CC)</span> <span class="variable">$^</span> -o <span class="variable">$@</span></span><br></pre></td></tr></table></figure>
+<p>常用模式规则和函数：</p>
+<figure class="highlight make"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br></pre></td><td class="code"><pre><span class="line"><span class="section">%.o: %.c</span></span><br><span class="line">\t<span class="variable">$(CC)</span> <span class="variable">$(CFLAGS)</span> -c <span class="variable">$&lt;</span> -o <span class="variable">$@</span></span><br><span class="line"></span><br><span class="line">SRC := <span class="variable">$(<span class="built_in">wildcard</span> src/*.c)</span></span><br><span class="line">OBJ := <span class="variable">$(<span class="built_in">patsubst</span> src/%.c,build/%.o,<span class="variable">$(SRC)</span>)</span></span><br></pre></td></tr></table></figure>
 
-<p>等价于：</p>
-<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">gcc main.o log.o -o app</span><br></pre></td></tr></table></figure>
-
-<p>自动变量前的 <code>$</code> 是 Make 的变量语法；而 <code>$$</code> 才能把一个 <code>$</code> 传给 Shell：</p>
-<figure class="highlight make"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line"><span class="section">print:</span></span><br><span class="line">	@for f in *.c; do echo $$f; done</span><br></pre></td></tr></table></figure>
-
-<h2 id="六、模式规则、通配符和静态模式规则"><a href="#六、模式规则、通配符和静态模式规则" class="headerlink" title="六、模式规则、通配符和静态模式规则"></a>六、模式规则、通配符和静态模式规则</h2><h3 id="1-模式规则"><a href="#1-模式规则" class="headerlink" title="1. 模式规则 %"></a>1. 模式规则 <code>%</code></h3><figure class="highlight make"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line"><span class="section">%.o: %.c</span></span><br><span class="line">	<span class="variable">$(CC)</span> <span class="variable">$(CFLAGS)</span> -c <span class="variable">$&lt;</span> -o <span class="variable">$@</span></span><br></pre></td></tr></table></figure>
-
-<p><code>%</code> 表示任意相同的部分。<code>main.c</code> 会匹配为 <code>main.o</code>，<code>net.c</code> 会匹配为 <code>net.o</code>。</p>
-<p>当源文件和目标文件位于不同目录时：</p>
-<figure class="highlight make"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line"><span class="section">build/%.o: src/%.c</span></span><br><span class="line">	mkdir -p $(@D)</span><br><span class="line">	<span class="variable">$(CC)</span> <span class="variable">$(CFLAGS)</span> -c <span class="variable">$&lt;</span> -o <span class="variable">$@</span></span><br></pre></td></tr></table></figure>
-
-<h3 id="2-通配符和-wildcard-函数"><a href="#2-通配符和-wildcard-函数" class="headerlink" title="2. * 通配符和 wildcard 函数"></a>2. <code>*</code> 通配符和 <code>wildcard</code> 函数</h3><p>Shell 中的 <code>*.c</code> 和 Make 函数中的 <code>$(wildcard src/*.c)</code> 不是完全一回事。推荐在变量中明确使用 <code>wildcard</code>：</p>
-<figure class="highlight make"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">SRC := <span class="variable">$(<span class="built_in">wildcard</span> src/*.c)</span></span><br></pre></td></tr></table></figure>
-
-<p>注意：<code>wildcard</code> 只会在 Make 读取或重新展开变量时查找文件。新建源文件后重新运行 <code>make</code> 即可发现它，但已经运行中的 Make 不会动态刷新列表。</p>
-<h3 id="3-静态模式规则"><a href="#3-静态模式规则" class="headerlink" title="3. 静态模式规则"></a>3. 静态模式规则</h3><figure class="highlight make"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line"><span class="variable">$(OBJ)</span>: build/%.o: src/%.c</span><br><span class="line">	<span class="variable">$(CC)</span> <span class="variable">$(CFLAGS)</span> -c <span class="variable">$&lt;</span> -o <span class="variable">$@</span></span><br></pre></td></tr></table></figure>
-
-<p>它表示只对 <code>$(OBJ)</code> 这批目标套用模式规则，比全局的 <code>build/%.o: src/%.c</code> 更精确。</p>
-<h2 id="七、常见内置函数"><a href="#七、常见内置函数" class="headerlink" title="七、常见内置函数"></a>七、常见内置函数</h2><h3 id="文件名处理"><a href="#文件名处理" class="headerlink" title="文件名处理"></a>文件名处理</h3><figure class="highlight make"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br></pre></td><td class="code"><pre><span class="line">SRC := src/main.c src/log.c</span><br><span class="line">DIRS := <span class="variable">$(<span class="built_in">dir</span> <span class="variable">$(SRC)</span>)</span>       <span class="comment"># src/ src/</span></span><br><span class="line">NAMES := <span class="variable">$(<span class="built_in">notdir</span> <span class="variable">$(SRC)</span>)</span>   <span class="comment"># main.c log.c</span></span><br><span class="line">BASE := <span class="variable">$(<span class="built_in">basename</span> <span class="variable">$(SRC)</span>)</span>  <span class="comment"># src/main src/log</span></span><br><span class="line">EXT := <span class="variable">$(<span class="built_in">suffix</span> <span class="variable">$(SRC)</span>)</span>     <span class="comment"># .c .c</span></span><br></pre></td></tr></table></figure>
-
-<h3 id="替换和过滤"><a href="#替换和过滤" class="headerlink" title="替换和过滤"></a>替换和过滤</h3><figure class="highlight make"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line">SRC := main.c log.c test.cpp</span><br><span class="line">CSRC := <span class="variable">$(<span class="built_in">filter</span> %.c,<span class="variable">$(SRC)</span>)</span></span><br><span class="line">NO_TEST := <span class="variable">$(<span class="built_in">filter</span>-out test.cpp,<span class="variable">$(SRC)</span>)</span></span><br><span class="line">OBJ := $(SRC:.c=.o)</span><br></pre></td></tr></table></figure>
-
-<p>最后一行是替换引用的简写，只适合简单后缀替换。复杂路径转换用 <code>patsubst</code>：</p>
-<figure class="highlight make"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">OBJ := <span class="variable">$(<span class="built_in">patsubst</span> src/%.c,build/%.o,<span class="variable">$(SRC)</span>)</span></span><br></pre></td></tr></table></figure>
-
-<h3 id="条件判断"><a href="#条件判断" class="headerlink" title="条件判断"></a>条件判断</h3><figure class="highlight make"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br></pre></td><td class="code"><pre><span class="line">DEBUG ?= 1</span><br><span class="line"></span><br><span class="line"><span class="keyword">ifeq</span> (<span class="variable">$(DEBUG)</span>,1)</span><br><span class="line">CFLAGS += -O0 -g</span><br><span class="line"><span class="keyword">else</span></span><br><span class="line">CFLAGS += -O2 -DNDEBUG</span><br><span class="line"><span class="keyword">endif</span></span><br></pre></td></tr></table></figure>
-
-<p>调用方式：</p>
-<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">make DEBUG=0</span><br></pre></td></tr></table></figure>
-
-<h3 id="foreach-和-subst"><a href="#foreach-和-subst" class="headerlink" title="foreach 和 subst"></a><code>foreach</code> 和 <code>subst</code></h3><figure class="highlight make"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line">MODULES := core net ui</span><br><span class="line">MODULE_DIRS := <span class="variable">$(<span class="built_in">foreach</span> m,<span class="variable">$(MODULES)</span>,src/<span class="variable">$(m)</span>)</span></span><br><span class="line">NAME := hello-world</span><br><span class="line">SAFE_NAME := <span class="variable">$(<span class="built_in">subst</span> -,_, <span class="variable">$(NAME)</span>)</span></span><br></pre></td></tr></table></figure>
-
-<p>常用函数还有 <code>sort</code>、<code>word</code>、<code>words</code>、<code>join</code>、<code>call</code> 和 <code>shell</code>。<code>shell</code> 可以执行外部命令，但不要在每条规则里频繁调用，避免降低可读性和执行速度。</p>
-<h2 id="八、头文件依赖：为什么要用-MMD-MP"><a href="#八、头文件依赖：为什么要用-MMD-MP" class="headerlink" title="八、头文件依赖：为什么要用 -MMD -MP"></a>八、头文件依赖：为什么要用 <code>-MMD -MP</code></h2><p>只写下面这条规则有一个隐患：<code>main.o</code> 只显式依赖 <code>main.c</code>。如果 <code>main.c</code> 包含的 <code>config.h</code> 被修改，Make 可能不会重新编译 <code>main.o</code>。</p>
+<p>头文件自动依赖：</p>
 <figure class="highlight make"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line"><span class="variable">$(CC)</span> <span class="variable">$(CFLAGS)</span> -MMD -MP -c <span class="variable">$&lt;</span> -o <span class="variable">$@</span></span><br><span class="line"><span class="keyword">-include</span> $(OBJ:.o=.d)</span><br></pre></td></tr></table></figure>
 
-<p>GCC 的 <code>-MMD</code> 会为每个 <code>.c</code> 生成对应的 <code>.d</code> 依赖文件，<code>-MP</code> 会为头文件生成空规则，避免头文件删除后出现 “No rule to make target” 错误。<code>-include</code> 前的减号表示依赖文件尚不存在时忽略错误。</p>
-<h2 id="九、命令前的-、-、-与回显控制"><a href="#九、命令前的-、-、-与回显控制" class="headerlink" title="九、命令前的 @、-、+ 与回显控制"></a>九、命令前的 <code>@</code>、<code>-</code>、<code>+</code> 与回显控制</h2><figure class="highlight make"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br></pre></td><td class="code"><pre><span class="line"><span class="section">quiet:</span></span><br><span class="line">	@echo <span class="string">&quot;只显示 echo 的输出&quot;</span></span><br><span class="line"></span><br><span class="line"><span class="section">ignore-error:</span></span><br><span class="line">	-rm -f not-exist.txt</span><br><span class="line"></span><br><span class="line"><span class="section">always-run:</span></span><br><span class="line">	+some-command</span><br></pre></td></tr></table></figure>
+<h2 id="三、Makefile-完整小项目实例"><a href="#三、Makefile-完整小项目实例" class="headerlink" title="三、Makefile 完整小项目实例"></a>三、Makefile 完整小项目实例</h2><figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line">demo/</span><br><span class="line">├── Makefile</span><br><span class="line">├── include/math.h</span><br><span class="line">└── src/main.c src/math.c</span><br></pre></td></tr></table></figure>
 
-<ul>
-<li><code>@</code>：执行命令但不把命令本身打印出来。</li>
-<li><code>-</code>：命令失败时忽略错误，继续执行。只适合明确允许失败的清理命令。</li>
-<li><code>+</code>：即使使用特殊执行选项，也要求 Make 执行该命令，常见于递归调用 Make。</li>
-</ul>
-<p>命令中的 <code>#</code> 是注释起点，但在 Shell 引号内可能仍由 Shell 解释；变量值中的空格和 <code>#</code> 也要注意转义。</p>
-<h2 id="十、目标之间的关系：普通、伪目标与顺序依赖"><a href="#十、目标之间的关系：普通、伪目标与顺序依赖" class="headerlink" title="十、目标之间的关系：普通、伪目标与顺序依赖"></a>十、目标之间的关系：普通、伪目标与顺序依赖</h2><p>多个目标可以共享规则：</p>
-<figure class="highlight make"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line"><span class="meta"><span class="keyword">.PHONY</span>: all clean test</span></span><br><span class="line"><span class="section">all: app tools</span></span><br></pre></td></tr></table></figure>
+<figure class="highlight make"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br></pre></td><td class="code"><pre><span class="line">CC := gcc</span><br><span class="line">CFLAGS := -Wall -Wextra -Iinclude</span><br><span class="line">TARGET := build/demo</span><br><span class="line">SRC := <span class="variable">$(<span class="built_in">wildcard</span> src/*.c)</span></span><br><span class="line">OBJ := <span class="variable">$(<span class="built_in">patsubst</span> src/%.c,build/%.o,<span class="variable">$(SRC)</span>)</span></span><br><span class="line"></span><br><span class="line"><span class="meta"><span class="keyword">.PHONY</span>: all clean run</span></span><br><span class="line"><span class="section">all: <span class="variable">$(TARGET)</span></span></span><br><span class="line"></span><br><span class="line"><span class="variable">$(TARGET)</span>: <span class="variable">$(OBJ)</span></span><br><span class="line">\t@mkdir -p $(@D)</span><br><span class="line">\t<span class="variable">$(CC)</span> <span class="variable">$^</span> -o <span class="variable">$@</span></span><br><span class="line"></span><br><span class="line"><span class="section">build/%.o: src/%.c</span></span><br><span class="line">\t@mkdir -p $(@D)</span><br><span class="line">\t<span class="variable">$(CC)</span> <span class="variable">$(CFLAGS)</span> -MMD -MP -c <span class="variable">$&lt;</span> -o <span class="variable">$@</span></span><br><span class="line"></span><br><span class="line"><span class="keyword">-include</span> $(OBJ:.o=.d)</span><br><span class="line"></span><br><span class="line"><span class="section">run: <span class="variable">$(TARGET)</span></span></span><br><span class="line">\t./<span class="variable">$(TARGET)</span></span><br><span class="line"></span><br><span class="line"><span class="section">clean:</span></span><br><span class="line">\trm -rf build</span><br></pre></td></tr></table></figure>
 
-<p>普通依赖表示目标必须先更新。若只想表达执行顺序、不希望把文件时间戳作为依赖关系，可以使用顺序依赖符号 <code>|</code>：</p>
-<figure class="highlight make"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br></pre></td><td class="code"><pre><span class="line"><span class="section">build/app: build/main.o | build</span></span><br><span class="line">	<span class="variable">$(CC)</span> <span class="variable">$^</span> -o <span class="variable">$@</span></span><br><span class="line"></span><br><span class="line"><span class="section">build:</span></span><br><span class="line">	mkdir -p <span class="variable">$@</span></span><br></pre></td></tr></table></figure>
+<h2 id="四、CMake-基本格式"><a href="#四、CMake-基本格式" class="headerlink" title="四、CMake 基本格式"></a>四、CMake 基本格式</h2><p>CMake 不直接编译，而是根据 <code>CMakeLists.txt</code> 生成 Makefile、Ninja 或 IDE 工程。</p>
+<figure class="highlight cmake"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">cmake_minimum_required</span>(VERSION <span class="number">3.20</span>)</span><br><span class="line"><span class="keyword">project</span>(demo LANGUAGES C)</span><br><span class="line"></span><br><span class="line"><span class="keyword">set</span>(CMAKE_C_STANDARD <span class="number">11</span>)</span><br><span class="line"></span><br><span class="line"><span class="keyword">add_executable</span>(demo</span><br><span class="line">    src/main.c</span><br><span class="line">    src/<span class="keyword">math</span>.c</span><br><span class="line">)</span><br><span class="line"></span><br><span class="line"><span class="keyword">target_include_directories</span>(demo PRIVATE <span class="keyword">include</span>)</span><br><span class="line"><span class="keyword">target_compile_options</span>(demo PRIVATE -Wall -Wextra)</span><br></pre></td></tr></table></figure>
 
-<p>这里 <code>build</code> 是 order-only prerequisite。它会在 <code>build/app</code> 前被创建，但 <code>build</code> 目录时间变化不会导致 <code>build/app</code> 每次重新链接。</p>
-<h2 id="十一、递归调用与子目录项目"><a href="#十一、递归调用与子目录项目" class="headerlink" title="十一、递归调用与子目录项目"></a>十一、递归调用与子目录项目</h2><p>多目录工程可以让顶层 Makefile 调用子目录：</p>
-<figure class="highlight make"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br></pre></td><td class="code"><pre><span class="line"><span class="meta"><span class="keyword">.PHONY</span>: all clean</span></span><br><span class="line"></span><br><span class="line"><span class="section">all:</span></span><br><span class="line">	<span class="variable">$(MAKE)</span> -C src</span><br><span class="line"></span><br><span class="line"><span class="section">clean:</span></span><br><span class="line">	<span class="variable">$(MAKE)</span> -C src clean</span><br></pre></td></tr></table></figure>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br></pre></td><td class="code"><pre><span class="line">cmake -S . -B build</span><br><span class="line">cmake --build build</span><br><span class="line">cmake --build build --parallel 4</span><br><span class="line">./build/demo</span><br><span class="line"></span><br><span class="line">cmake -S . -B build-debug -DCMAKE_BUILD_TYPE=Debug</span><br><span class="line">cmake -S . -B build-release -DCMAKE_BUILD_TYPE=Release</span><br></pre></td></tr></table></figure>
 
-<p>推荐使用 <code>$(MAKE)</code>，不要硬编码 <code>make</code>，这样 <code>make -j</code> 等选项才能正确传递。更大型的工程也可以把所有源文件集中到顶层统一管理，减少递归 Make 带来的依赖可见性问题。</p>
-<h2 id="十二、并行编译与-NOTPARALLEL"><a href="#十二、并行编译与-NOTPARALLEL" class="headerlink" title="十二、并行编译与 .NOTPARALLEL"></a>十二、并行编译与 <code>.NOTPARALLEL</code></h2><p>Make 可以并行执行互不依赖的规则：</p>
-<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">make -j4</span><br><span class="line">make -j$(<span class="built_in">nproc</span>)</span><br></pre></td></tr></table></figure>
-
-<p>只有在依赖关系写正确时，并行编译才安全。不要依赖“命令恰好按顺序执行”的偶然行为。某些必须串行的目标可以使用：</p>
-<figure class="highlight make"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line"><span class="section">.NOTPARALLEL: package</span></span><br></pre></td></tr></table></figure>
-
-<p>不过更好的做法通常是补全真实依赖关系，而不是关闭并行。</p>
-<h2 id="十三、常见命令和调试方法"><a href="#十三、常见命令和调试方法" class="headerlink" title="十三、常见命令和调试方法"></a>十三、常见命令和调试方法</h2><figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br></pre></td><td class="code"><pre><span class="line">make -n              <span class="comment"># 只预览命令</span></span><br><span class="line">make -B              <span class="comment"># 无条件重新构建</span></span><br><span class="line">make -j8              <span class="comment"># 8 路并行</span></span><br><span class="line">make -C path          <span class="comment"># 先切换到指定目录</span></span><br><span class="line">make -f Makefile.dev  <span class="comment"># 使用指定文件</span></span><br><span class="line">make VAR=value        <span class="comment"># 临时覆盖变量</span></span><br><span class="line">make --debug=b        <span class="comment"># 输出基本依赖调试信息</span></span><br></pre></td></tr></table></figure>
-
-<p>排查问题时可以按这个顺序：</p>
-<ol>
-<li>先执行 <code>make -n target</code>，确认 Make 认为应该执行什么。</li>
-<li>检查目标、依赖和命令前是否为 Tab。</li>
-<li>检查变量：<code>make -pn</code> 可以打印 Make 解析后的变量和规则。</li>
-<li>如果头文件改动没有触发编译，检查是否启用了 <code>-MMD -MP</code> 并包含 <code>.d</code> 文件。</li>
-<li>如果明明改了文件却没有动作，检查目标文件时间戳，必要时用 <code>make -B</code> 验证。</li>
-</ol>
-<h2 id="十四、几个容易踩坑的地方"><a href="#十四、几个容易踩坑的地方" class="headerlink" title="十四、几个容易踩坑的地方"></a>十四、几个容易踩坑的地方</h2><h3 id="1-把空格当成-Tab"><a href="#1-把空格当成-Tab" class="headerlink" title="1. 把空格当成 Tab"></a>1. 把空格当成 Tab</h3><figure class="highlight make"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line"><span class="section">all:</span></span><br><span class="line">    echo hello   <span class="comment"># 可能报 missing separator</span></span><br></pre></td></tr></table></figure>
-
-<p>命令行必须以 Tab 开头。编辑器可以打开“显示空白字符”帮助检查。</p>
-<h3 id="2-忘记声明-PHONY"><a href="#2-忘记声明-PHONY" class="headerlink" title="2. 忘记声明 .PHONY"></a>2. 忘记声明 <code>.PHONY</code></h3><p><code>clean</code>、<code>all</code>、<code>run</code>、<code>install</code>、<code>test</code> 等动作目标最好都放进 <code>.PHONY</code>。</p>
-<h3 id="3-用-rm-rf-清理错误目录"><a href="#3-用-rm-rf-清理错误目录" class="headerlink" title="3. 用 rm -rf 清理错误目录"></a>3. 用 <code>rm -rf</code> 清理错误目录</h3><p>清理变量目录时尽量写死并确认路径：</p>
-<figure class="highlight make"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line">BUILD_DIR := build</span><br><span class="line"><span class="section">clean:</span></span><br><span class="line">	rm -rf -- <span class="variable">$(BUILD_DIR)</span></span><br></pre></td></tr></table></figure>
-
-<p>不要让空变量展开后变成危险的宽范围删除命令。</p>
-<h3 id="4-库的链接顺序错误"><a href="#4-库的链接顺序错误" class="headerlink" title="4. 库的链接顺序错误"></a>4. 库的链接顺序错误</h3><p>通常目标文件要放在库前面：</p>
-<figure class="highlight make"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line"><span class="variable">$(CC)</span> main.o -lm -lpthread -o app</span><br></pre></td></tr></table></figure>
-
-<p>链接器通常从左到右解析未定义符号，随意调换顺序可能出现 <code>undefined reference</code>。</p>
-<h3 id="5-把编译选项和链接选项混在一起"><a href="#5-把编译选项和链接选项混在一起" class="headerlink" title="5. 把编译选项和链接选项混在一起"></a>5. 把编译选项和链接选项混在一起</h3><p><code>CPPFLAGS</code> 通常放预处理器选项（如 <code>-I</code>、<code>-D</code>），<code>CFLAGS</code> 放 C 编译选项，<code>CXXFLAGS</code> 放 C++ 编译选项，<code>LDFLAGS</code> 放链接器选项（如库目录 <code>-L</code>），<code>LDLIBS</code> 放库（如 <code>-lm</code>）。例如：</p>
-<figure class="highlight make"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line">CPPFLAGS := -Iinclude -D_POSIX_C_SOURCE=200809L</span><br><span class="line">CFLAGS   := -Wall -Wextra -O2</span><br><span class="line">LDFLAGS  := -Llib</span><br><span class="line">LDLIBS   := -lm -lpthread</span><br></pre></td></tr></table></figure>
-
-<h2 id="十五、一个更完整的-C-C-通用模板"><a href="#十五、一个更完整的-C-C-通用模板" class="headerlink" title="十五、一个更完整的 C&#x2F;C++ 通用模板"></a>十五、一个更完整的 C&#x2F;C++ 通用模板</h2><figure class="highlight make"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br><span class="line">32</span><br><span class="line">33</span><br><span class="line">34</span><br><span class="line">35</span><br><span class="line">36</span><br><span class="line">37</span><br><span class="line">38</span><br><span class="line">39</span><br><span class="line">40</span><br><span class="line">41</span><br><span class="line">42</span><br><span class="line">43</span><br><span class="line">44</span><br><span class="line">45</span><br><span class="line">46</span><br><span class="line">47</span><br></pre></td><td class="code"><pre><span class="line">CC       ?= gcc</span><br><span class="line">CXX      ?= g++</span><br><span class="line">CPPFLAGS ?= -Iinclude</span><br><span class="line">CFLAGS   ?= -Wall -Wextra -O2</span><br><span class="line">CXXFLAGS ?= -Wall -Wextra -O2</span><br><span class="line">LDFLAGS  ?=</span><br><span class="line">LDLIBS   ?=</span><br><span class="line"></span><br><span class="line">TARGET := build/app</span><br><span class="line">C_SRC  := <span class="variable">$(<span class="built_in">wildcard</span> src/*.c)</span></span><br><span class="line">CPP_SRC := <span class="variable">$(<span class="built_in">wildcard</span> src/*.cpp)</span></span><br><span class="line">C_OBJ  := <span class="variable">$(<span class="built_in">patsubst</span> src/%.c,build/%.o,<span class="variable">$(C_SRC)</span>)</span></span><br><span class="line">CPP_OBJ := <span class="variable">$(<span class="built_in">patsubst</span> src/%.cpp,build/%.o,<span class="variable">$(CPP_SRC)</span>)</span></span><br><span class="line">OBJ := <span class="variable">$(C_OBJ)</span> <span class="variable">$(CPP_OBJ)</span></span><br><span class="line">DEP := $(OBJ:.o=.d)</span><br><span class="line"></span><br><span class="line"><span class="meta"><span class="keyword">.PHONY</span>: all debug release run clean</span></span><br><span class="line"></span><br><span class="line"><span class="section">all: release</span></span><br><span class="line"></span><br><span class="line"><span class="section">release: CFLAGS += -DNDEBUG</span></span><br><span class="line"><span class="section">release: CXXFLAGS += -DNDEBUG</span></span><br><span class="line"><span class="section">release: <span class="variable">$(TARGET)</span></span></span><br><span class="line"></span><br><span class="line"><span class="section">debug: CFLAGS := <span class="variable">$(CPPFLAGS)</span> -Wall -Wextra -O0 -g</span></span><br><span class="line"><span class="section">debug: CXXFLAGS := <span class="variable">$(CPPFLAGS)</span> -Wall -Wextra -O0 -g</span></span><br><span class="line"><span class="section">debug: <span class="variable">$(TARGET)</span></span></span><br><span class="line"></span><br><span class="line"><span class="variable">$(TARGET)</span>: <span class="variable">$(OBJ)</span></span><br><span class="line">	@mkdir -p $(@D)</span><br><span class="line">	<span class="variable">$(CXX)</span> <span class="variable">$(LDFLAGS)</span> <span class="variable">$^</span> <span class="variable">$(LDLIBS)</span> -o <span class="variable">$@</span></span><br><span class="line"></span><br><span class="line"><span class="section">build/%.o: src/%.c</span></span><br><span class="line">	@mkdir -p $(@D)</span><br><span class="line">	<span class="variable">$(CC)</span> <span class="variable">$(CPPFLAGS)</span> <span class="variable">$(CFLAGS)</span> -MMD -MP -c <span class="variable">$&lt;</span> -o <span class="variable">$@</span></span><br><span class="line"></span><br><span class="line"><span class="section">build/%.o: src/%.cpp</span></span><br><span class="line">	@mkdir -p $(@D)</span><br><span class="line">	<span class="variable">$(CXX)</span> <span class="variable">$(CPPFLAGS)</span> <span class="variable">$(CXXFLAGS)</span> -MMD -MP -c <span class="variable">$&lt;</span> -o <span class="variable">$@</span></span><br><span class="line"></span><br><span class="line"><span class="keyword">-include</span> <span class="variable">$(DEP)</span></span><br><span class="line"></span><br><span class="line"><span class="section">run: <span class="variable">$(TARGET)</span></span></span><br><span class="line">	./<span class="variable">$(TARGET)</span></span><br><span class="line"></span><br><span class="line"><span class="section">clean:</span></span><br><span class="line">	rm -rf -- build</span><br></pre></td></tr></table></figure>
-
-<h2 id="十六、最后记一张速查表"><a href="#十六、最后记一张速查表" class="headerlink" title="十六、最后记一张速查表"></a>十六、最后记一张速查表</h2><figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br></pre></td><td class="code"><pre><span class="line">目标: 依赖       规则的基本结构</span><br><span class="line">Tab + 命令       命令前必须是 Tab</span><br><span class="line">$(VAR)           引用 Make 变量</span><br><span class="line">$@ / $&lt; / $^     目标 / 第一个依赖 / 全部依赖</span><br><span class="line">%                模式规则中的通配部分</span><br><span class="line">$$               把 $ 传给 Shell</span><br><span class="line">=                延迟展开赋值</span><br><span class="line">:=               立即展开赋值</span><br><span class="line">?=               未定义时才赋值</span><br><span class="line">+=               追加变量内容</span><br><span class="line">|                顺序依赖，不参与时间戳判断</span><br><span class="line">@                不回显命令</span><br><span class="line">-                忽略该命令错误</span><br><span class="line">.PHONY           声明动作目标不是实际文件</span><br></pre></td></tr></table></figure>
-
-<p>Makefile 最重要的不是记住所有函数，而是把“谁生成谁、依赖谁、什么时候必须重建”写准确。先掌握目标—依赖—命令三段式，再逐步加入变量、模式规则和自动依赖，项目规模变大以后依然能保持清晰。</p>
-<hr>
-<h2 id="十七、CMake-是什么：它和-Make-的关系"><a href="#十七、CMake-是什么：它和-Make-的关系" class="headerlink" title="十七、CMake 是什么：它和 Make 的关系"></a>十七、CMake 是什么：它和 Make 的关系</h2><p>Make 是“执行构建规则”的工具；CMake 是“生成构建规则”的工具。CMake 可以根据同一个项目描述文件，生成 Unix Makefiles、Ninja、Visual Studio 等不同后端的构建文件。</p>
-<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br></pre></td><td class="code"><pre><span class="line">CMakeLists.txt</span><br><span class="line">      ↓ cmake -S . -B build</span><br><span class="line">Makefile / build.ninja / Visual Studio 工程</span><br><span class="line">      ↓ cmake --build build</span><br><span class="line">编译器、链接器</span><br></pre></td></tr></table></figure>
-
-<p>所以 CMake 并不是 Make 的升级版，也不是直接替代编译器。Linux 上常见的组合是：CMake 负责配置项目，Ninja 或 Make 负责真正编译。</p>
-<h2 id="十八、CMakeLists-txt-的最小格式"><a href="#十八、CMakeLists-txt-的最小格式" class="headerlink" title="十八、CMakeLists.txt 的最小格式"></a>十八、CMakeLists.txt 的最小格式</h2><figure class="highlight cmake"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">cmake_minimum_required</span>(VERSION <span class="number">3.20</span>)</span><br><span class="line"><span class="keyword">project</span>(demo VERSION <span class="number">1.0</span> LANGUAGES C)</span><br><span class="line"></span><br><span class="line"><span class="keyword">set</span>(CMAKE_C_STANDARD <span class="number">11</span>)</span><br><span class="line"><span class="keyword">set</span>(CMAKE_C_STANDARD_REQUIRED <span class="keyword">ON</span>)</span><br><span class="line"></span><br><span class="line"><span class="keyword">add_executable</span>(demo</span><br><span class="line">    src/main.c</span><br><span class="line">    src/math_utils.c</span><br><span class="line">)</span><br><span class="line"></span><br><span class="line"><span class="keyword">target_include_directories</span>(demo PRIVATE <span class="keyword">include</span>)</span><br><span class="line"><span class="keyword">target_compile_options</span>(demo PRIVATE -Wall -Wextra)</span><br></pre></td></tr></table></figure>
-
-<p>这几条命令分别表示：</p>
-<table>
+<h2 id="五、CMake-常用-API"><a href="#五、CMake-常用-API" class="headerlink" title="五、CMake 常用 API"></a>五、CMake 常用 API</h2><table>
 <thead>
 <tr>
-<th>CMake API</th>
+<th>API</th>
 <th>作用</th>
 </tr>
 </thead>
 <tbody><tr>
-<td><code>cmake_minimum_required()</code></td>
-<td>声明需要的最低 CMake 版本</td>
-</tr>
-<tr>
 <td><code>project()</code></td>
-<td>定义工程名、版本和语言</td>
+<td>定义项目和语言</td>
 </tr>
 <tr>
 <td><code>set()</code></td>
-<td>设置变量或 CMake 属性</td>
+<td>设置变量</td>
+</tr>
+<tr>
+<td><code>option()</code></td>
+<td>定义 ON&#x2F;OFF 开关</td>
 </tr>
 <tr>
 <td><code>add_executable()</code></td>
-<td>创建可执行文件目标</td>
+<td>创建可执行文件</td>
 </tr>
 <tr>
 <td><code>add_library()</code></td>
-<td>创建静态库、动态库或接口库</td>
+<td>创建静态库或动态库</td>
 </tr>
 <tr>
 <td><code>target_include_directories()</code></td>
-<td>给指定目标添加头文件搜索路径</td>
+<td>添加头文件目录</td>
 </tr>
 <tr>
 <td><code>target_compile_options()</code></td>
-<td>给指定目标添加编译选项</td>
+<td>添加编译选项</td>
+</tr>
+<tr>
+<td><code>target_compile_definitions()</code></td>
+<td>添加宏定义</td>
+</tr>
+<tr>
+<td><code>target_link_libraries()</code></td>
+<td>链接库</td>
+</tr>
+<tr>
+<td><code>add_subdirectory()</code></td>
+<td>添加子目录工程</td>
+</tr>
+<tr>
+<td><code>find_package()</code></td>
+<td>查找系统库</td>
+</tr>
+<tr>
+<td><code>install()</code></td>
+<td>定义安装规则</td>
 </tr>
 </tbody></table>
-<p>这里故意使用 <code>target_*</code> 系列命令。现代 CMake 应该围绕“目标”组织配置，而不是用全局的 <code>include_directories()</code>、<code>link_libraries()</code> 污染整个工程。</p>
-<h2 id="十九、CMake-常用-API-详解"><a href="#十九、CMake-常用-API-详解" class="headerlink" title="十九、CMake 常用 API 详解"></a>十九、CMake 常用 API 详解</h2><h3 id="1-set-：定义变量"><a href="#1-set-：定义变量" class="headerlink" title="1. set()：定义变量"></a>1. <code>set()</code>：定义变量</h3><figure class="highlight cmake"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">set</span>(APP_NAME demo)</span><br><span class="line"><span class="keyword">set</span>(SRC_FILES src/main.c src/log.c)</span><br><span class="line"><span class="keyword">set</span>(CMAKE_C_STANDARD <span class="number">11</span>)</span><br></pre></td></tr></table></figure>
+<p>库和链接：</p>
+<figure class="highlight cmake"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">add_library</span>(<span class="keyword">math</span> STATIC src/<span class="keyword">math</span>.c)</span><br><span class="line"><span class="keyword">target_include_directories</span>(<span class="keyword">math</span> PUBLIC <span class="keyword">include</span>)</span><br><span class="line"></span><br><span class="line"><span class="keyword">add_executable</span>(demo src/main.c)</span><br><span class="line"><span class="keyword">target_link_libraries</span>(demo PRIVATE <span class="keyword">math</span>)</span><br></pre></td></tr></table></figure>
 
-<p>引用变量使用 <code>${变量名}</code>，和 Makefile 的 <code>$(变量名)</code> 不同：</p>
-<figure class="highlight cmake"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">add_executable</span>(<span class="variable">$&#123;APP_NAME&#125;</span> <span class="variable">$&#123;SRC_FILES&#125;</span>)</span><br></pre></td></tr></table></figure>
+<p><code>PRIVATE</code> 只给当前目标使用，<code>PUBLIC</code> 当前目标和使用它的目标都能继承，<code>INTERFACE</code> 只给使用者继承。</p>
+<p>系统库和配置开关：</p>
+<figure class="highlight cmake"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">find_package</span>(Threads REQUIRED)</span><br><span class="line"><span class="keyword">target_link_libraries</span>(demo PRIVATE Threads::Threads)</span><br><span class="line"></span><br><span class="line"><span class="keyword">option</span>(ENABLE_ASAN <span class="string">&quot;Enable AddressSanitizer&quot;</span> <span class="keyword">OFF</span>)</span><br><span class="line"><span class="keyword">if</span>(ENABLE_ASAN)</span><br><span class="line">    <span class="keyword">target_compile_options</span>(demo PRIVATE -fsanitize=address -g)</span><br><span class="line">    <span class="keyword">target_link_options</span>(demo PRIVATE -fsanitize=address)</span><br><span class="line"><span class="keyword">endif</span>()</span><br></pre></td></tr></table></figure>
 
-<p>列表在 CMake 中通常用分号分隔，也可以像上面一样写成多行参数。缓存变量可以让用户在命令行修改：</p>
-<figure class="highlight cmake"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">set</span>(ENABLE_LOG <span class="keyword">ON</span> CACHE BOOL <span class="string">&quot;Enable log output&quot;</span>)</span><br></pre></td></tr></table></figure>
-
-<p>然后这样配置：</p>
-<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">cmake -S . -B build -DENABLE_LOG=OFF</span><br></pre></td></tr></table></figure>
-
-<h3 id="2-option-：开关型配置"><a href="#2-option-：开关型配置" class="headerlink" title="2. option()：开关型配置"></a>2. <code>option()</code>：开关型配置</h3><figure class="highlight cmake"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">option</span>(ENABLE_ASAN <span class="string">&quot;Enable AddressSanitizer&quot;</span> <span class="keyword">OFF</span>)</span><br><span class="line"></span><br><span class="line"><span class="keyword">if</span>(ENABLE_ASAN)</span><br><span class="line">    <span class="keyword">target_compile_options</span>(demo PRIVATE -fsanitize=address -g)</span><br><span class="line">    <span class="keyword">target_link_options</span>(demo PRIVATE -fsanitize=address)</span><br><span class="line"><span class="keyword">endif</span>()</span><br></pre></td></tr></table></figure>
-
-<p><code>ON</code>、<code>OFF</code>、<code>TRUE</code>、<code>FALSE</code> 都是常见的布尔值。注意：选项名本身不带 <code>${}</code> 出现在 <code>if()</code> 中，引用变量时才使用 <code>${}</code>。</p>
-<h3 id="3-add-library-：创建库目标"><a href="#3-add-library-：创建库目标" class="headerlink" title="3. add_library()：创建库目标"></a>3. <code>add_library()</code>：创建库目标</h3><figure class="highlight cmake"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">add_library</span>(<span class="keyword">math</span> STATIC src/math_utils.c)</span><br><span class="line"><span class="keyword">target_include_directories</span>(<span class="keyword">math</span> PUBLIC <span class="keyword">include</span>)</span><br><span class="line"></span><br><span class="line"><span class="keyword">add_executable</span>(demo src/main.c)</span><br><span class="line"><span class="keyword">target_link_libraries</span>(demo PRIVATE <span class="keyword">math</span>)</span><br></pre></td></tr></table></figure>
-
-<p><code>STATIC</code> 生成 <code>.a</code>，<code>SHARED</code> 生成 <code>.so</code>，<code>INTERFACE</code> 不生成文件，只保存头文件路径、编译选项等使用要求：</p>
-<figure class="highlight cmake"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">add_library</span>(project_options INTERFACE)</span><br><span class="line"><span class="keyword">target_compile_features</span>(project_options INTERFACE c_std_11)</span><br><span class="line"><span class="keyword">target_compile_options</span>(project_options INTERFACE -Wall -Wextra)</span><br><span class="line"><span class="keyword">target_link_libraries</span>(demo PRIVATE project_options)</span><br></pre></td></tr></table></figure>
-
-<h3 id="4-PUBLIC、PRIVATE、INTERFACE"><a href="#4-PUBLIC、PRIVATE、INTERFACE" class="headerlink" title="4. PUBLIC、PRIVATE、INTERFACE"></a>4. <code>PUBLIC</code>、<code>PRIVATE</code>、<code>INTERFACE</code></h3><p>这是 CMake 最重要的依赖传播语义：</p>
-<table>
-<thead>
-<tr>
-<th>关键字</th>
-<th>当前目标使用</th>
-<th>依赖当前目标的目标也使用</th>
-</tr>
-</thead>
-<tbody><tr>
-<td><code>PRIVATE</code></td>
-<td>是</td>
-<td>否</td>
-</tr>
-<tr>
-<td><code>PUBLIC</code></td>
-<td>是</td>
-<td>是</td>
-</tr>
-<tr>
-<td><code>INTERFACE</code></td>
-<td>否</td>
-<td>是</td>
-</tr>
-</tbody></table>
-<p>例如库的公共头文件中包含了 <code>include/math</code> 下的头文件，就应该使用 <code>PUBLIC</code>；只在库内部使用的第三方头文件则使用 <code>PRIVATE</code>。</p>
-<figure class="highlight cmake"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">target_include_directories</span>(<span class="keyword">math</span></span><br><span class="line">    PUBLIC  <span class="variable">$&#123;CMAKE_CURRENT_SOURCE_DIR&#125;</span>/<span class="keyword">include</span></span><br><span class="line">    PRIVATE <span class="variable">$&#123;CMAKE_CURRENT_SOURCE_DIR&#125;</span>/src</span><br><span class="line">)</span><br></pre></td></tr></table></figure>
-
-<h3 id="5-target-compile-features-和编译选项"><a href="#5-target-compile-features-和编译选项" class="headerlink" title="5. target_compile_features() 和编译选项"></a>5. <code>target_compile_features()</code> 和编译选项</h3><p>推荐声明语言能力，而不是直接写编译器参数：</p>
-<figure class="highlight cmake"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">target_compile_features</span>(demo PRIVATE c_std_11)</span><br></pre></td></tr></table></figure>
-
-<p>确实需要警告级别或特殊选项时使用：</p>
-<figure class="highlight cmake"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">target_compile_options</span>(demo PRIVATE -Wall -Wextra -Wpedantic)</span><br><span class="line"><span class="keyword">target_compile_definitions</span>(demo PRIVATE VERSION_MAJOR=<span class="number">1</span> ENABLE_LOG)</span><br></pre></td></tr></table></figure>
-
-<p><code>target_compile_definitions()</code> 会自动处理 <code>-D</code> 前缀，不要手动写成 <code>-DVERSION_MAJOR=1</code>。</p>
-<h3 id="6-target-link-libraries-和-target-link-options"><a href="#6-target-link-libraries-和-target-link-options" class="headerlink" title="6. target_link_libraries() 和 target_link_options()"></a>6. <code>target_link_libraries()</code> 和 <code>target_link_options()</code></h3><figure class="highlight cmake"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">find_package</span>(Threads REQUIRED)</span><br><span class="line"><span class="keyword">target_link_libraries</span>(demo PRIVATE Threads::Threads m)</span><br><span class="line"><span class="keyword">target_link_options</span>(demo PRIVATE -Wl,--as-needed)</span><br></pre></td></tr></table></figure>
-
-<p>库名、导入目标放在 <code>target_link_libraries()</code>；传给链接器的选项放在 <code>target_link_options()</code>。使用 <code>Threads::Threads</code> 这类导入目标，比手动猜测 <code>-pthread</code> 更可靠。</p>
-<h3 id="7-file-GLOB-：为什么通常不推荐"><a href="#7-file-GLOB-：为什么通常不推荐" class="headerlink" title="7. file(GLOB ...)：为什么通常不推荐"></a>7. <code>file(GLOB ...)</code>：为什么通常不推荐</h3><p>虽然可以这样写：</p>
-<figure class="highlight cmake"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">file</span>(GLOB SRC_FILES CONFIGURE_DEPENDS src/*.c)</span><br></pre></td></tr></table></figure>
-
-<p>但更推荐显式列出源文件：</p>
-<figure class="highlight cmake"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">add_executable</span>(demo src/main.c src/math_utils.c)</span><br></pre></td></tr></table></figure>
-
-<p>显式列表能让新增、删除文件时的代码审查更清楚，也避免某些生成器没有及时重新配置。项目很小时才考虑 <code>GLOB CONFIGURE_DEPENDS</code>。</p>
-<h3 id="8-add-subdirectory-：拆分子项目"><a href="#8-add-subdirectory-：拆分子项目" class="headerlink" title="8. add_subdirectory()：拆分子项目"></a>8. <code>add_subdirectory()</code>：拆分子项目</h3><p>顶层：</p>
-<figure class="highlight cmake"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">cmake_minimum_required</span>(VERSION <span class="number">3.20</span>)</span><br><span class="line"><span class="keyword">project</span>(demo LANGUAGES C)</span><br><span class="line"><span class="keyword">add_subdirectory</span>(src)</span><br><span class="line"><span class="keyword">add_subdirectory</span>(tests)</span><br></pre></td></tr></table></figure>
-
-<p><code>src/CMakeLists.txt</code>：</p>
-<figure class="highlight cmake"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">add_library</span>(<span class="keyword">math</span> math_utils.c)</span><br><span class="line"><span class="keyword">target_include_directories</span>(<span class="keyword">math</span> PUBLIC <span class="variable">$&#123;PROJECT_SOURCE_DIR&#125;</span>/<span class="keyword">include</span>)</span><br><span class="line"></span><br><span class="line"><span class="keyword">add_executable</span>(demo main.c)</span><br><span class="line"><span class="keyword">target_link_libraries</span>(demo PRIVATE <span class="keyword">math</span>)</span><br></pre></td></tr></table></figure>
-
-<h3 id="9-find-package-：使用系统库"><a href="#9-find-package-：使用系统库" class="headerlink" title="9. find_package()：使用系统库"></a>9. <code>find_package()</code>：使用系统库</h3><figure class="highlight cmake"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">find_package</span>(OpenSSL REQUIRED)</span><br><span class="line"><span class="keyword">target_link_libraries</span>(demo PRIVATE OpenSSL::SSL OpenSSL::Crypto)</span><br></pre></td></tr></table></figure>
-
-<p><code>REQUIRED</code> 表示找不到时配置立即失败。找不到自定义安装位置时可以指定：</p>
-<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">cmake -S . -B build -DCMAKE_PREFIX_PATH=/opt/mylib</span><br></pre></td></tr></table></figure>
-
-<h3 id="10-install-：安装程序和头文件"><a href="#10-install-：安装程序和头文件" class="headerlink" title="10. install()：安装程序和头文件"></a>10. <code>install()</code>：安装程序和头文件</h3><figure class="highlight cmake"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">include</span>(GNUInstallDirs)</span><br><span class="line"></span><br><span class="line"><span class="keyword">install</span>(TARGETS demo</span><br><span class="line">    RUNTIME DESTINATION <span class="variable">$&#123;CMAKE_INSTALL_BINDIR&#125;</span></span><br><span class="line">)</span><br><span class="line"><span class="keyword">install</span>(DIRECTORY <span class="keyword">include</span>/ DESTINATION <span class="variable">$&#123;CMAKE_INSTALL_INCLUDEDIR&#125;</span>)</span><br></pre></td></tr></table></figure>
-
-<p>执行：</p>
-<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">cmake --install build --prefix <span class="string">&quot;<span class="variable">$HOME</span>/.local&quot;</span></span><br></pre></td></tr></table></figure>
-
-<h2 id="二十、一个完整的-CMake-实例"><a href="#二十、一个完整的-CMake-实例" class="headerlink" title="二十、一个完整的 CMake 实例"></a>二十、一个完整的 CMake 实例</h2><p>目录结构：</p>
-<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line">demo/</span><br><span class="line">├── CMakeLists.txt</span><br><span class="line">├── include/math_utils.h</span><br><span class="line">└── src/main.c</span><br></pre></td></tr></table></figure>
-
-<p><code>CMakeLists.txt</code>：</p>
-<figure class="highlight cmake"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">cmake_minimum_required</span>(VERSION <span class="number">3.20</span>)</span><br><span class="line"><span class="keyword">project</span>(demo VERSION <span class="number">1.0</span> LANGUAGES C)</span><br><span class="line"></span><br><span class="line"><span class="keyword">set</span>(CMAKE_C_STANDARD <span class="number">11</span>)</span><br><span class="line"><span class="keyword">set</span>(CMAKE_C_STANDARD_REQUIRED <span class="keyword">ON</span>)</span><br><span class="line"><span class="keyword">set</span>(CMAKE_EXPORT_COMPILE_COMMANDS <span class="keyword">ON</span>)</span><br><span class="line"></span><br><span class="line"><span class="keyword">option</span>(ENABLE_ASAN <span class="string">&quot;Enable AddressSanitizer&quot;</span> <span class="keyword">OFF</span>)</span><br><span class="line"></span><br><span class="line"><span class="keyword">add_executable</span>(demo src/main.c)</span><br><span class="line"><span class="keyword">target_include_directories</span>(demo PRIVATE <span class="variable">$&#123;CMAKE_CURRENT_SOURCE_DIR&#125;</span>/<span class="keyword">include</span>)</span><br><span class="line"><span class="keyword">target_compile_options</span>(demo PRIVATE -Wall -Wextra -Wpedantic)</span><br><span class="line"><span class="keyword">target_compile_definitions</span>(demo PRIVATE PROJECT_VERSION=<span class="number">1</span>)</span><br><span class="line"></span><br><span class="line"><span class="keyword">if</span>(ENABLE_ASAN)</span><br><span class="line">    <span class="keyword">target_compile_options</span>(demo PRIVATE -fsanitize=address -fno-omit-frame-pointer -g)</span><br><span class="line">    <span class="keyword">target_link_options</span>(demo PRIVATE -fsanitize=address)</span><br><span class="line"><span class="keyword">endif</span>()</span><br><span class="line"></span><br><span class="line"><span class="keyword">include</span>(GNUInstallDirs)</span><br><span class="line"><span class="keyword">install</span>(TARGETS demo RUNTIME DESTINATION <span class="variable">$&#123;CMAKE_INSTALL_BINDIR&#125;</span>)</span><br></pre></td></tr></table></figure>
-
-<p>推荐使用源码目录外构建：</p>
-<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br></pre></td><td class="code"><pre><span class="line"><span class="comment"># 配置，生成默认构建文件</span></span><br><span class="line">cmake -S . -B build</span><br><span class="line"></span><br><span class="line"><span class="comment"># 编译</span></span><br><span class="line">cmake --build build</span><br><span class="line"></span><br><span class="line"><span class="comment"># 并行编译</span></span><br><span class="line">cmake --build build --parallel 8</span><br><span class="line"></span><br><span class="line"><span class="comment"># Debug / Release</span></span><br><span class="line">cmake -S . -B build-debug -DCMAKE_BUILD_TYPE=Debug</span><br><span class="line">cmake -S . -B build-release -DCMAKE_BUILD_TYPE=Release</span><br><span class="line"></span><br><span class="line"><span class="comment"># 开启 ASan</span></span><br><span class="line">cmake -S . -B build-asan -DENABLE_ASAN=ON</span><br><span class="line">cmake --build build-asan</span><br><span class="line"></span><br><span class="line"><span class="comment"># 执行和安装</span></span><br><span class="line">./build/demo</span><br><span class="line">cmake --install build --prefix <span class="string">&quot;<span class="variable">$HOME</span>/.local&quot;</span></span><br></pre></td></tr></table></figure>
-
-<p>清理时直接删除构建目录即可，也可以只清理目标：</p>
-<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">cmake --build build --target clean</span><br></pre></td></tr></table></figure>
-
-<h2 id="二十一、Makefile-和-CMake-怎么选"><a href="#二十一、Makefile-和-CMake-怎么选" class="headerlink" title="二十一、Makefile 和 CMake 怎么选"></a>二十一、Makefile 和 CMake 怎么选</h2><table>
+<h2 id="六、Makefile-和-CMake-对比"><a href="#六、Makefile-和-CMake-对比" class="headerlink" title="六、Makefile 和 CMake 对比"></a>六、Makefile 和 CMake 对比</h2><table>
 <thead>
 <tr>
 <th>对比项</th>
@@ -539,102 +305,36 @@
 </thead>
 <tbody><tr>
 <td>定位</td>
-<td>直接描述构建规则并执行</td>
-<td>生成 Make&#x2F;Ninja&#x2F;IDE 构建文件</td>
+<td>直接编写并执行规则</td>
+<td>生成构建文件</td>
 </tr>
 <tr>
-<td>学习成本</td>
-<td>语法小但细节多，Tab 和依赖容易踩坑</td>
-<td>命令较多，但目标模型更适合大型项目</td>
+<td>适合项目</td>
+<td>小型、固定 Linux 项目</td>
+<td>中大型、跨平台项目</td>
 </tr>
 <tr>
-<td>编译器切换</td>
-<td>自己处理 <code>CC</code>、<code>CFLAGS</code></td>
-<td>CMake 配置阶段自动探测，也可指定工具链</td>
+<td>并行编译</td>
+<td><code>make -j4</code></td>
+<td><code>cmake --build build --parallel 4</code></td>
 </tr>
 <tr>
-<td>平台兼容</td>
-<td>主要面向 Unix Shell</td>
-<td>Linux、Windows、macOS 和交叉编译都常用</td>
+<td>清理</td>
+<td>自己写 <code>clean</code></td>
+<td>删除 build 或执行 clean target</td>
 </tr>
 <tr>
-<td>依赖管理</td>
-<td>通常手动写头文件和库路径</td>
-<td>可用 <code>find_package</code>、导入目标和 FetchContent</td>
+<td>跨平台</td>
+<td>需要自己适配 Shell</td>
+<td>可生成 Make、Ninja、VS 工程</td>
 </tr>
 <tr>
-<td>增量构建</td>
-<td>依赖写准确时很好</td>
-<td>自动生成依赖，通常更省心</td>
-</tr>
-<tr>
-<td>IDE 支持</td>
-<td>需要额外配置</td>
-<td>可生成 Visual Studio、Xcode、compile_commands.json</td>
-</tr>
-<tr>
-<td>适用规模</td>
-<td>小工具、脚本、固定 Linux 工程</td>
-<td>中大型 C&#x2F;C++、跨平台库和应用</td>
-</tr>
-<tr>
-<td>调试&#x2F;发布配置</td>
-<td>手动维护变量</td>
-<td>原生支持 Debug、Release 等构建类型</td>
+<td>第三方库</td>
+<td>手动写 <code>-I</code>、<code>-L</code>、<code>-l</code></td>
+<td><code>find_package()</code> 和导入目标</td>
 </tr>
 </tbody></table>
-<p>可以这样做选择：</p>
-<ul>
-<li>只有几个 <code>.c</code> 文件、只在 Linux 上运行：Makefile 足够，写起来直接。</li>
-<li>有多个库、测试、安装规则或需要跨平台：优先 CMake。</li>
-<li>已经使用 CMake 的项目：不要再手写一套平行的 Makefile，直接使用 <code>cmake --build</code>；CMake 生成的 Makefile 只是后端实现细节。</li>
-<li>需要极快并行构建：CMake 配合 Ninja 通常比直接维护 Makefile 更容易扩展。</li>
-</ul>
-<h2 id="二十二、从-Makefile-迁移到-CMake-的对应关系"><a href="#二十二、从-Makefile-迁移到-CMake-的对应关系" class="headerlink" title="二十二、从 Makefile 迁移到 CMake 的对应关系"></a>二十二、从 Makefile 迁移到 CMake 的对应关系</h2><table>
-<thead>
-<tr>
-<th>Makefile</th>
-<th>CMake</th>
-</tr>
-</thead>
-<tbody><tr>
-<td><code>CC := gcc</code></td>
-<td><code>project(... LANGUAGES C)</code> 或工具链文件</td>
-</tr>
-<tr>
-<td><code>CFLAGS += -Wall</code></td>
-<td><code>target_compile_options(app PRIVATE -Wall)</code></td>
-</tr>
-<tr>
-<td><code>-Iinclude</code></td>
-<td><code>target_include_directories(app PRIVATE include)</code></td>
-</tr>
-<tr>
-<td><code>-DDEBUG</code></td>
-<td><code>target_compile_definitions(app PRIVATE DEBUG)</code></td>
-</tr>
-<tr>
-<td><code>app: main.o</code></td>
-<td><code>add_executable(app main.c)</code></td>
-</tr>
-<tr>
-<td><code>app: libfoo.a</code></td>
-<td><code>target_link_libraries(app PRIVATE foo)</code></td>
-</tr>
-<tr>
-<td><code>clean</code></td>
-<td><code>cmake --build build --target clean</code> 或删除 build 目录</td>
-</tr>
-<tr>
-<td><code>make -j8</code></td>
-<td><code>cmake --build build --parallel 8</code></td>
-</tr>
-<tr>
-<td><code>make DEBUG=1</code></td>
-<td><code>cmake -S . -B build -DDEBUG=ON</code></td>
-</tr>
-</tbody></table>
-<p>最值得记住的一句话是：Makefile 关注“命令怎么执行”，CMake 关注“目标之间有什么关系”。小项目可以直接写 Makefile；当工程开始出现库、测试、安装、跨平台和多种编译配置时，使用现代 CMake 会更容易维护。</p>
+<p>简单记忆：文件少、只在 Linux 上编译，用 Makefile 更直接；有多个库、测试、安装或跨平台需求，优先使用 CMake。CMake 常和 Ninja 或 Make 搭配使用，它们不是互相排斥的工具。</p>
 
       </section>
 
@@ -756,7 +456,7 @@
   </div>
   <div class="widget-body">
     <div class="tags-cloud">
-      <a href="/tags/C/" style="font-size: 10px;" class="tags-cloud-0">C++</a> <a href="/tags/C-C/" style="font-size: 10px;" class="tags-cloud-0">C/C++</a> <a href="/tags/CubeMX/" style="font-size: 10px;" class="tags-cloud-0">CubeMX</a> <a href="/tags/C%E8%AF%AD%E8%A8%80/" style="font-size: 10px;" class="tags-cloud-0">C语言</a> <a href="/tags/FreeRTOS/" style="font-size: 10px;" class="tags-cloud-0">FreeRTOS</a> <a href="/tags/GCC/" style="font-size: 10px;" class="tags-cloud-0">GCC</a> <a href="/tags/GitHub-Pages/" style="font-size: 10px;" class="tags-cloud-0">GitHub Pages</a> <a href="/tags/HAL/" style="font-size: 10px;" class="tags-cloud-0">HAL</a> <a href="/tags/Hexo/" style="font-size: 10px;" class="tags-cloud-0">Hexo</a> <a href="/tags/Linux/" style="font-size: 13.33px;" class="tags-cloud-3">Linux</a> <a href="/tags/Makefile/" style="font-size: 10px;" class="tags-cloud-0">Makefile</a> <a href="/tags/OpenCV/" style="font-size: 10px;" class="tags-cloud-0">OpenCV</a> <a href="/tags/PID/" style="font-size: 10px;" class="tags-cloud-0">PID</a> <a href="/tags/RTOS/" style="font-size: 10px;" class="tags-cloud-0">RTOS</a> <a href="/tags/STM32/" style="font-size: 16.67px;" class="tags-cloud-7">STM32</a> <a href="/tags/Ubuntu/" style="font-size: 10px;" class="tags-cloud-0">Ubuntu</a> <a href="/tags/%E5%8D%9A%E5%AE%A2%E6%90%AD%E5%BB%BA/" style="font-size: 10px;" class="tags-cloud-0">博客搭建</a> <a href="/tags/%E5%8D%A1%E5%B0%94%E6%9B%BC%E6%BB%A4%E6%B3%A2/" style="font-size: 10px;" class="tags-cloud-0">卡尔曼滤波</a> <a href="/tags/%E5%91%BD%E4%BB%A4%E8%A1%8C/" style="font-size: 10px;" class="tags-cloud-0">命令行</a> <a href="/tags/%E5%B5%8C%E5%85%A5%E5%BC%8F/" style="font-size: 20px;" class="tags-cloud-10">嵌入式</a> <a href="/tags/%E6%8E%A7%E5%88%B6%E7%AE%97%E6%B3%95/" style="font-size: 13.33px;" class="tags-cloud-3">控制算法</a> <a href="/tags/%E8%AE%A1%E7%AE%97%E6%9C%BA%E8%A7%86%E8%A7%89/" style="font-size: 10px;" class="tags-cloud-0">计算机视觉</a> <a href="/tags/%E9%80%9A%E4%BF%A1%E5%8D%8F%E8%AE%AE/" style="font-size: 10px;" class="tags-cloud-0">通信协议</a>
+      <a href="/tags/C/" style="font-size: 10px;" class="tags-cloud-0">C++</a> <a href="/tags/CMake/" style="font-size: 10px;" class="tags-cloud-0">CMake</a> <a href="/tags/CubeMX/" style="font-size: 10px;" class="tags-cloud-0">CubeMX</a> <a href="/tags/C%E8%AF%AD%E8%A8%80/" style="font-size: 10px;" class="tags-cloud-0">C语言</a> <a href="/tags/FreeRTOS/" style="font-size: 10px;" class="tags-cloud-0">FreeRTOS</a> <a href="/tags/GCC/" style="font-size: 10px;" class="tags-cloud-0">GCC</a> <a href="/tags/GitHub-Pages/" style="font-size: 10px;" class="tags-cloud-0">GitHub Pages</a> <a href="/tags/HAL/" style="font-size: 10px;" class="tags-cloud-0">HAL</a> <a href="/tags/Hexo/" style="font-size: 10px;" class="tags-cloud-0">Hexo</a> <a href="/tags/Linux/" style="font-size: 13.33px;" class="tags-cloud-3">Linux</a> <a href="/tags/Makefile/" style="font-size: 10px;" class="tags-cloud-0">Makefile</a> <a href="/tags/OpenCV/" style="font-size: 10px;" class="tags-cloud-0">OpenCV</a> <a href="/tags/PID/" style="font-size: 10px;" class="tags-cloud-0">PID</a> <a href="/tags/RTOS/" style="font-size: 10px;" class="tags-cloud-0">RTOS</a> <a href="/tags/STM32/" style="font-size: 16.67px;" class="tags-cloud-7">STM32</a> <a href="/tags/Ubuntu/" style="font-size: 10px;" class="tags-cloud-0">Ubuntu</a> <a href="/tags/%E5%8D%9A%E5%AE%A2%E6%90%AD%E5%BB%BA/" style="font-size: 10px;" class="tags-cloud-0">博客搭建</a> <a href="/tags/%E5%8D%A1%E5%B0%94%E6%9B%BC%E6%BB%A4%E6%B3%A2/" style="font-size: 10px;" class="tags-cloud-0">卡尔曼滤波</a> <a href="/tags/%E5%91%BD%E4%BB%A4%E8%A1%8C/" style="font-size: 10px;" class="tags-cloud-0">命令行</a> <a href="/tags/%E5%B5%8C%E5%85%A5%E5%BC%8F/" style="font-size: 20px;" class="tags-cloud-10">嵌入式</a> <a href="/tags/%E6%8E%A7%E5%88%B6%E7%AE%97%E6%B3%95/" style="font-size: 13.33px;" class="tags-cloud-3">控制算法</a> <a href="/tags/%E8%AE%A1%E7%AE%97%E6%9C%BA%E8%A7%86%E8%A7%89/" style="font-size: 10px;" class="tags-cloud-0">计算机视觉</a> <a href="/tags/%E9%80%9A%E4%BF%A1%E5%8D%8F%E8%AE%AE/" style="font-size: 10px;" class="tags-cloud-0">通信协议</a>
     </div>
   </div>
 </section>
