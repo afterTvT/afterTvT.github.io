@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head><!-- hexo injector head_begin start --><script>if (!window.localStorage.getItem("theme")) { document.documentElement.classList.add("theme-light"); }</script><!-- hexo injector head_begin end -->
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="X-UA-Compatible" content="ie=edge">
+  <meta name="theme-color" content="#3367D6"/>
+  <link rel="apple-touch-icon" href="/icons-192.png">
+  <link rel="manifest" href="/manifest.json">
+  
+  <meta name="generator" content="Hexo 8.1.2">
+
+  
+    <meta name="description" content="记录学习、技术与生活">
+  
+
+  
+
+  
+    <meta name="author" content="afterTvT">
+  
+
+  
+
+  
+
+  <title>Linux 应用层 C 编程 API 速查：调用流程、返回值与易错点 | afterTvT 的博客</title>
+
+  
+
+  
+    <link rel="shortcut icon" href="/images/site-logo.jpg">
+  
+
+  
+
+  
+
+  
+
+  
+<link rel="stylesheet" href="/css/style.css">
+
+</head>
+<body>
+  <div class="root-container">
+    
+<!-- header container -->
+<header class="header-container post">
+  
+    <div class="post-image" style="background-image: url(/images/flexblock-anime-banner.jpg)"></div>
+  
+
+  <!-- navbar -->
+<nav class="navbar">
+  <div class="navbar-content">
+    <!-- logo -->
+    <div class="navbar-logo">
+      <a href="/">
+        
+          afterTvT 的博客
+        
+      </a>
+    </div>
+    <!-- link -->
+    <div class="navbar-link">
+      <div class="navbar-btn">
+        <div></div>
+        <div></div>
+        <div></div>
+      </div>
+      <ul class="navbar-list">
+        
+          <li class="navbar-list-item"><a href="/">首页</a></li>
+        
+          <li class="navbar-list-item"><a href="/archives">归档</a></li>
+        
+          <li class="navbar-list-item"><a href="/links">友链</a></li>
+        
+          <li class="navbar-list-item"><a href="/about">关于</a></li>
+        
+      </ul>
+    </div>
+  </div>
+</nav>
+
+  
+  
+
+  
+  
+
+  
+  
+
+  
+  
+
+  
+  
+    <div class="header-content">
+      <div class="post-text layout-block">
+        <div class="layout-margin">
+          <h1 class="title-wrap">Linux 应用层 C 编程 API 速查：调用流程、返回值与易错点</h1>
+          <h2 class="title-sub-wrap">
+            <strong>afterTvT</strong>
+            <span>发布于</span>
+            <time  class="article-date" datetime="2026-12-01T16:00:00.000Z" itemprop="datePublished">2026-12-02</time>
+          </h2>
+          
+          
+          <ul class="wrap-list dark">
+  
+    <li><a href="/categories/%E6%8A%80%E6%9C%AF%E7%AC%94%E8%AE%B0/">📒 技术笔记</a></li>
+    
+</ul>
+          <ul class="wrap-list dark">
+  
+    <li><a href="/tags/Linux/">🏷️ Linux</a></li>
+  
+    <li><a href="/tags/C-%E8%AF%AD%E8%A8%80/">🏷️ C 语言</a></li>
+  
+    <li><a href="/tags/%E7%B3%BB%E7%BB%9F%E7%BC%96%E7%A8%8B/">🏷️ 系统编程</a></li>
+  
+</ul>
+        </div>
+      </div>
+    </div>
+  
+
+  
+  
+  
+</header>
+
+
+    <!-- 文章 -->
+
+<!-- 文章内容 -->
+<div class="body-container">
+  <article class="content-container layout-block post-container">
+    <div class="article-info">
+      
+      
+      
+      
+      <section class="article-entry markdown-body layout-margin content-padding--large soft-size--large soft-style--box">
+        <p>跟着 B 站讯为电子和尚硅谷的 Linux 编程课程学习时，写实验经常要回头查三件事：先调哪个函数，下一步拿哪个返回值，以及结束时要释放什么。这里按 Linux 用户态 C 编程的常见任务整理，涵盖文件、进程、IPC、线程和网络通信，可用函数名在页内直接搜索。</p>
+<span id="more"></span>
+
+<h2 id="按任务查询"><a href="#按任务查询" class="headerlink" title="按任务查询"></a>按任务查询</h2><table>
+<thead>
+<tr>
+<th>我要做什么</th>
+<th>从哪里开始</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>写 TCP 服务端和客户端</td>
+<td>服务端 <code>socket</code> → <code>bind</code> → <code>listen</code> → <code>accept</code>；客户端 <code>socket</code> → <code>connect</code></td>
+</tr>
+<tr>
+<td>用 UDP 收发数据报</td>
+<td>接收端 <code>socket</code> → <code>bind</code> → <code>recvfrom</code>；发送端 <code>socket</code> → <code>sendto</code></td>
+</tr>
+<tr>
+<td>一个线程处理多个连接</td>
+<td><code>select</code> &#x2F; <code>poll</code> → 根据就绪项操作，或 <code>epoll_create1</code> → <code>epoll_ctl</code> → <code>epoll_wait</code></td>
+</tr>
+<tr>
+<td>复制文件、读文本或枚举目录</td>
+<td><code>open</code> → <code>read</code> &#x2F; <code>write</code>；<code>fopen</code> → <code>fgets</code>；<code>opendir</code> → <code>readdir</code></td>
+</tr>
+<tr>
+<td>启动另一个程序</td>
+<td><code>fork</code> → 子进程 <code>execvp</code>，父进程 <code>waitpid</code></td>
+</tr>
+<tr>
+<td>用管道、共享内存或消息队列传数据</td>
+<td><code>pipe</code> → <code>fork</code>；<code>shm_open</code> → <code>mmap</code>；<code>msgget</code> → <code>msgsnd</code> &#x2F; <code>msgrcv</code></td>
+</tr>
+<tr>
+<td>响应 Ctrl+C，退出前做清理</td>
+<td><code>sigaction</code> → 主流程处理退出</td>
+</tr>
+<tr>
+<td>启动线程或写生产者与消费者</td>
+<td><code>pthread_create</code> → <code>pthread_join</code>；mutex + cond 或 <code>sem_wait</code> &#x2F; <code>sem_post</code></td>
+</tr>
+</tbody></table>
+<h2 id="1-TCP-服务端和客户端"><a href="#1-TCP-服务端和客户端" class="headerlink" title="1. TCP 服务端和客户端"></a>1. TCP 服务端和客户端</h2><p>这里以阻塞式 IPv4 回显为例。服务端先监听，客户端发一条以换行结束的消息，服务端读到完整一条后原样发回。</p>
+<h3 id="TCP-调用流程"><a href="#TCP-调用流程" class="headerlink" title="TCP 调用流程"></a>TCP 调用流程</h3><ol>
+<li><strong>服务端创建套接字。</strong> 调用 <code>socket(AF_INET, SOCK_STREAM, 0)</code>，保存返回值为 <code>listen_fd</code>。</li>
+<li><strong>服务端绑定并监听。</strong> 调用 <code>bind(listen_fd, ...)</code> 绑定本机 IP 和端口，再调用 <code>listen(listen_fd, backlog)</code> 开始监听。两次调用成功都返回 <code>0</code>。</li>
+<li><strong>服务端等待连接。</strong> 调用 <code>accept(listen_fd, NULL, NULL)</code>。阻塞模式下，如果队列里没有已建立的连接，它会等待。</li>
+<li><strong>客户端创建套接字并连接。</strong> 调用 <code>socket()</code> 得到 <code>client_fd</code>，再用 <code>connect(client_fd, ...)</code> 连接服务端的 IP 和端口。<code>connect()</code> 成功返回 <code>0</code>，客户端继续使用 <code>client_fd</code>。</li>
+<li><strong>服务端接收连接。</strong> <code>accept()</code> 从队列取出一个连接，返回新的 <code>conn_fd</code>。只要服务端已经 <code>listen()</code>，客户端也可以先完成 <code>connect()</code>，再由服务端调用 <code>accept()</code> 取走连接。</li>
+<li><strong>两端收发。</strong> 客户端用 <code>send(client_fd, ...)</code> 发请求，服务端用 <code>recv(conn_fd, ...)</code> 读到完整的一行，再用 <code>send(conn_fd, ...)</code> 回显，客户端用 <code>recv(client_fd, ...)</code> 读回显。</li>
+<li><strong>两端关闭。</strong> 客户端 <code>close(client_fd)</code>，服务端 <code>close(conn_fd)</code>。服务端继续用 <code>listen_fd</code> 调用 <code>accept()</code>，停止监听时才 <code>close(listen_fd)</code>。</li>
+</ol>
+<h3 id="TCP-API-速查"><a href="#TCP-API-速查" class="headerlink" title="TCP API 速查"></a>TCP API 速查</h3><table>
+<thead>
+<tr>
+<th>API</th>
+<th>关键参数</th>
+<th>返回值</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>socket(AF_INET, SOCK_STREAM, 0)</code></td>
+<td>IPv4、字节流套接字</td>
+<td>成功返回 fd（≥ 0），失败返回 -1</td>
+</tr>
+<tr>
+<td><code>bind(fd, addr, addrlen)</code></td>
+<td>本地 IP、端口及地址结构体大小</td>
+<td>成功 0，失败 -1；端口占用常见 <code>EADDRINUSE</code></td>
+</tr>
+<tr>
+<td><code>listen(fd, backlog)</code></td>
+<td>backlog 指定等待 <code>accept()</code> 的队列长度上限，受系统限制</td>
+<td>成功 0，失败 -1</td>
+</tr>
+<tr>
+<td><code>connect(fd, addr, addrlen)</code></td>
+<td>客户端传入服务端 IP、端口及地址结构体大小</td>
+<td>阻塞模式成功 0，失败 -1；对端未监听时常见 <code>ECONNREFUSED</code></td>
+</tr>
+<tr>
+<td><code>accept(listen_fd, addr, &amp;addrlen)</code></td>
+<td><code>addr</code> 接收对端地址。调用前将 <code>addrlen</code> 设为地址缓冲区大小。无需地址时传两个 <code>NULL</code></td>
+<td>成功返回新连接 fd，失败 -1</td>
+</tr>
+<tr>
+<td><code>send(fd, buf, len, flags)</code></td>
+<td>传连接 fd；Linux 下 flags 可用 <code>MSG_NOSIGNAL</code> 抑制本次调用触发的 <code>SIGPIPE</code></td>
+<td>成功返回实际交给内核的字节数，失败 -1</td>
+</tr>
+<tr>
+<td><code>recv(fd, buf, len, 0)</code></td>
+<td>传连接 fd 和接收缓冲区的可用长度</td>
+<td>&gt; 0 为实际收到的字节数；len &gt; 0 时返回 0 表示对端已结束发送；失败 -1</td>
+</tr>
+<tr>
+<td><code>shutdown(fd, SHUT_WR)</code></td>
+<td>结束本端的发送方向，之后仍可接收</td>
+<td>成功 0，失败 -1</td>
+</tr>
+<tr>
+<td><code>close(fd)</code></td>
+<td>释放本端持有的文件描述符</td>
+<td>成功 0，失败 -1</td>
+</tr>
+</tbody></table>
+<p>地址和端口分别填写在 <code>struct sockaddr_in</code> 的 sin_addr 和 sin_port。端口用 <code>htons(port)</code> 转为网络字节序，IP 字符串用 <code>inet_pton(AF_INET, ip, &amp;addr.sin_addr)</code> 转换，返回 1 才表示转换成功。服务端绑定所有本机 IPv4 接口时，用 <code>htonl(INADDR_ANY)</code> 填 sin_addr.s_addr。传给 <code>bind()</code> 或 <code>connect()</code> 时用 <code>(const struct sockaddr *)&amp;addr</code> 和 sizeof addr。网络相关头文件为 <code>&lt;sys/socket.h&gt;</code>、<code>&lt;netinet/in.h&gt;</code>、<code>&lt;arpa/inet.h&gt;</code>，<code>close()</code> 在 <code>&lt;unistd.h&gt;</code>。</p>
+<p><strong>收发循环。</strong> <code>send()</code> 返回的字节数小于 len 时，从 buf + 已发送字节数继续发。<code>recv()</code> 可能只读到半条消息，也可能一次读到两条。按换行分帧时，每次把收到的字节追加到缓冲区，提取所有完整行，留下未完整的一段等下次读取。<code>recv()</code> 也不会自动补字符串结尾的 <code>\0</code>。</p>
+<p><strong>双端都在等。</strong> 回显协议约定客户端先发、服务端先收。如果服务端改成读到 <code>EOF</code> 才回复，客户端应先 <code>send()</code> 完全部请求，再 <code>shutdown(client_fd, SHUT_WR)</code>，然后继续 <code>recv()</code> 等回复。双方都只等对方发送或关闭时，阻塞式程序会停在那里。 <a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man2/socket.2.html">socket(2)</a> · <a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man7/tcp.7.html">tcp(7)</a></p>
+<h2 id="2-UDP-数据报"><a href="#2-UDP-数据报" class="headerlink" title="2. UDP 数据报"></a>2. UDP 数据报</h2><h3 id="UDP-调用流程"><a href="#UDP-调用流程" class="headerlink" title="UDP 调用流程"></a>UDP 调用流程</h3><ol>
+<li><strong>接收端准备地址。</strong> 调用 <code>socket(AF_INET, SOCK_DGRAM, 0)</code> 得到 <code>recv_fd</code>，再用 <code>bind(recv_fd, ...)</code> 绑定本机 IP 和端口。</li>
+<li><strong>接收端等待数据。</strong> 调用 <code>recvfrom(recv_fd, ...)</code>，可以同时取出发送方地址。</li>
+<li><strong>发送端发数据。</strong> 调用 <code>socket(AF_INET, SOCK_DGRAM, 0)</code> 得到 <code>send_fd</code>，用 <code>sendto(send_fd, ...)</code> 发给接收端的 IP 和端口。发送端有固定源地址或端口要求时，可在发送前显式 <code>bind()</code>。</li>
+<li><strong>按需要回包。</strong> 接收端用 <code>recvfrom()</code> 返回的地址作为 <code>sendto()</code> 的目的地址，发送端在同一个 <code>send_fd</code> 上用 <code>recvfrom()</code> 等回复。通信结束后各自 <code>close()</code>。</li>
+</ol>
+<h3 id="UDP-API-速查"><a href="#UDP-API-速查" class="headerlink" title="UDP API 速查"></a>UDP API 速查</h3><table>
+<thead>
+<tr>
+<th>API</th>
+<th>作用和返回值</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>sendto(fd, buf, len, 0, addr, addrlen)</code></td>
+<td>向目的地址发送一份数据报。成功返回发送字节数，失败 -1；成功只表示本地发送操作完成。</td>
+</tr>
+<tr>
+<td><code>recvfrom(fd, buf, len, 0, addr, &amp;addrlen)</code></td>
+<td>每次接收一份数据报，并可取回发送方地址。成功返回收到的字节数，0 可以表示零长度数据报，失败 -1。</td>
+</tr>
+</tbody></table>
+<p>UDP 保留数据报边界。接收缓冲区装不下时，本次数据报多余的内容会被丢弃。每次接收前把 <code>addrlen</code> 设为地址缓冲区大小。 <a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man7/udp.7.html">udp(7)</a></p>
+<h2 id="3-I-O-多路复用"><a href="#3-I-O-多路复用" class="headerlink" title="3. I&#x2F;O 多路复用"></a>3. I&#x2F;O 多路复用</h2><p>就绪事件表示可以尝试一次 I&#x2F;O。真正的数据量、断开状态和错误仍以 <code>accept()</code>、<code>recv()</code> 或 <code>send()</code> 的返回值为准。</p>
+<table>
+<thead>
+<tr>
+<th>API</th>
+<th>调用流程</th>
+<th>注意事项</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>select()</code>，<code>&lt;sys/select.h&gt;</code></td>
+<td><code>FD_ZERO</code> → <code>FD_SET</code> → <code>select</code> → <code>FD_ISSET</code> → 调用 I&#x2F;O → 进入下一轮</td>
+<td><code>nfds</code> 为最大 fd + 1。返回 &gt; 0 表示有就绪项，0 超时，-1 失败。每轮重新准备 <code>fd_set</code> 和超时值。</td>
+</tr>
+<tr>
+<td><code>poll()</code>，<code>&lt;poll.h&gt;</code></td>
+<td>填 <code>struct pollfd</code> 数组的 fd 和 events → <code>poll</code> → 查 revents → 调用 I&#x2F;O</td>
+<td>返回 &gt; 0 为有事件的条目数，0 超时，-1 失败。检查 <code>POLLIN</code>、<code>POLLHUP</code>、<code>POLLERR</code> 等；挂断时也可能还有数据待读。</td>
+</tr>
+<tr>
+<td>epoll，<code>&lt;sys/epoll.h&gt;</code></td>
+<td><code>epoll_create1</code> → <code>epoll_ctl</code> 注册 → 循环 <code>epoll_wait</code> → 处理事件 → <code>close</code></td>
+<td><code>epoll_create1()</code> 返回 <code>epfd</code> 或 -1。<code>epoll_ctl()</code> 成功返回 0。<code>epoll_wait()</code> 返回事件数，0 超时，-1 失败。</td>
+</tr>
+</tbody></table>
+<p>epoll TCP 服务端从 <code>socket()</code> → <code>bind()</code> → <code>listen()</code> 开始，再按以下顺序处理：</p>
+<ol>
+<li><code>epoll_create1(EPOLL_CLOEXEC)</code> 创建 <code>epfd</code>。用 <code>epoll_ctl(epfd, EPOLL_CTL_ADD, listen_fd, &amp;event)</code> 注册监听 fd，关注 <code>EPOLLIN</code>。</li>
+<li><code>epoll_wait(epfd, events, maxevents, timeout)</code> 等待事件。监听 fd 就绪时，调用 <code>accept()</code> 或 <code>accept4()</code> 得到 <code>conn_fd</code>，把 <code>conn_fd</code> 加入 epoll。</li>
+<li><code>conn_fd</code> 就绪时调用 <code>recv()</code> 读数据。有待发送数据且本轮没发完时，用 <code>EPOLL_CTL_MOD</code> 加上 <code>EPOLLOUT</code>，发完后去掉该关注项，避免反复收到可写事件。</li>
+<li>连接处理结束时移除关注项并关闭 <code>conn_fd</code>。停止服务时关闭仍持有的连接 fd、<code>listen_fd</code> 和 <code>epfd</code>。</li>
+</ol>
+<p>刚开始可以用默认的水平触发。打开 <code>EPOLLET</code> 后，把监听 fd 和连接 fd 设为非阻塞。监听事件中循环 <code>accept()</code>，连接读事件中循环 <code>recv()</code>，直到 <code>EAGAIN</code> 或 <code>EWOULDBLOCK</code>；也要分别处理 <code>EOF</code> 和其他错误。Linux 上可用 <code>accept4(..., SOCK_NONBLOCK | SOCK_CLOEXEC)</code> 设置新连接的标志。 <a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man2/select.2.html">select(2)</a> · <a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man2/poll.2.html">poll(2)</a> · <a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man7/epoll.7.html">epoll(7)</a></p>
+<h2 id="4-文件、目录与内存映射"><a href="#4-文件、目录与内存映射" class="headerlink" title="4. 文件、目录与内存映射"></a>4. 文件、目录与内存映射</h2><h3 id="复制普通文件的调用流程"><a href="#复制普通文件的调用流程" class="headerlink" title="复制普通文件的调用流程"></a>复制普通文件的调用流程</h3><ol>
+<li><code>open(src, O_RDONLY)</code> 得到 <code>src_fd</code>，再打开目标文件得到 <code>dst_fd</code>。如果允许覆盖已有目标，可以先打开目标而不带 <code>O_TRUNC</code>，用 <code>fstat()</code> 比较两端的 <code>st_dev</code> 和 <code>st_ino</code>，确认是两个文件后再用 <code>ftruncate(dst_fd, 0)</code> 清空目标。</li>
+<li><code>read(src_fd, buf, sizeof buf)</code> 读取一块数据。返回 <code>0</code> 时结束，返回正数 <code>nread</code> 时进入写入步骤。</li>
+<li>从 <code>buf</code> 开始用 <code>write(dst_fd, ...)</code> 写入。短写时按返回值向后移动缓冲区位置，写满这 <code>nread</code> 个字节后再读下一块。</li>
+<li>复制结束或遇到无法恢复的错误时，关闭已打开的描述符。目标文件的 <code>close()</code> 返回值也需要检查。</li>
+</ol>
+<h3 id="文件与目录-API-速查"><a href="#文件与目录-API-速查" class="headerlink" title="文件与目录 API 速查"></a>文件与目录 API 速查</h3><table>
+<thead>
+<tr>
+<th>任务</th>
+<th>调用顺序</th>
+<th>要查的返回值和参数</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>复制普通文件</td>
+<td><code>open</code> 源文件 → <code>open</code> 目标文件 → 循环 <code>read</code> → 每块循环 <code>write</code> → <code>close</code> 两个 fd</td>
+<td><code>open()</code> 返回非负 fd。目标常用 <code>O_WRONLY</code>、<code>O_CREAT</code>、<code>O_TRUNC</code>，需要传 mode，例如 0666，实际权限受 <code>umask</code> 等影响。<code>O_TRUNC</code> 会清空已有文件，复制时要避免源和目标指向同一文件。</td>
+</tr>
+<tr>
+<td>查询属性或调整位置</td>
+<td><code>stat(path, &amp;st)</code> 或 <code>open</code> → <code>fstat(fd, &amp;st)</code> → <code>lseek</code> → <code>read</code> &#x2F; <code>write</code> → <code>close</code></td>
+<td><code>stat()</code> 和 <code>fstat()</code> 成功返回 0，可查 st_size 等字段。<code>lseek()</code> 返回新偏移，失败返回 <code>(off_t)-1</code>；管道不能定位。</td>
+</tr>
+<tr>
+<td>按行读文本</td>
+<td><code>fopen(path, &quot;r&quot;)</code> → 循环 <code>fgets</code> → <code>fclose</code></td>
+<td><code>fopen()</code> 失败返回 <code>NULL</code>。<code>fgets()</code> 返回 <code>NULL</code> 时用 <code>feof()</code> 和 <code>ferror()</code> 区分结束和错误。行太长时，同一行需要多次读取。</td>
+</tr>
+<tr>
+<td>遍历目录</td>
+<td><code>opendir</code> → 循环 <code>readdir</code> → <code>closedir</code></td>
+<td><code>opendir()</code> 失败返回 <code>NULL</code>。调用 <code>readdir()</code> 前把 <code>errno</code> 置 0，返回 <code>NULL</code> 时检查 <code>errno</code> 区分读完和出错。需要长期保存 <code>d_name</code> 时及时复制。</td>
+</tr>
+<tr>
+<td>映射普通文件</td>
+<td><code>open</code> → <code>fstat</code> → <code>mmap</code> → 访问映射 → <code>munmap</code> → <code>close</code></td>
+<td>映射长度必须大于 0，失败返回 <code>MAP_FAILED</code>。用 <code>MAP_SHARED</code> 修改文件时，映射需要 <code>PROT_WRITE</code> 且 fd 要以可读写方式打开；需要等待映射修改同步时查 <code>msync(MS_SYNC)</code>。</td>
+</tr>
+</tbody></table>
+<p><code>read()</code> 和 <code>write()</code> 使用 <code>ssize_t</code> 接收返回值。以普通文件复制为例，<code>read()</code> 的长度参数大于 0 时，返回 0 表示 <code>EOF</code>；返回正数时只写本轮实际读到的字节数。<code>write()</code> 短写后继续写剩余部分。若返回 -1 且 <code>errno</code> 为 <code>EINTR</code>，可按原位置重试本次读写。<code>open()</code> 在 <code>&lt;fcntl.h&gt;</code>，<code>read()</code>、<code>write()</code>、<code>lseek()</code> 和 <code>close()</code> 在 <code>&lt;unistd.h&gt;</code>，<code>stat()</code> 在 <code>&lt;sys/stat.h&gt;</code>，目录 API 在 <code>&lt;dirent.h&gt;</code>，<code>mmap()</code> 在 <code>&lt;sys/mman.h&gt;</code>。 <a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man2/open.2.html">open(2)</a> · <a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man2/read.2.html">read(2)</a> · <a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man2/mmap.2.html">mmap(2)</a></p>
+<h2 id="5-进程、信号与-IPC"><a href="#5-进程、信号与-IPC" class="headerlink" title="5. 进程、信号与 IPC"></a>5. 进程、信号与 IPC</h2><h3 id="启动外部程序"><a href="#启动外部程序" class="headerlink" title="启动外部程序"></a>启动外部程序</h3><figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">父进程  fork → 得到子进程 PID → waitpid(pid, &amp;status, 0) → 读取退出状态</span><br><span class="line">子进程  fork 返回 0 → execvp(argv[0], argv) → 失败时 _exit(127)</span><br></pre></td></tr></table></figure>
+
+<p><code>fork()</code> 失败返回 -1，此时没有子进程要等待。<code>execvp()</code> 成功时用新程序替换当前进程映像，只有失败才返回 -1。argv 必须以 <code>NULL</code> 结束。<code>waitpid()</code> 成功返回被等待的 PID，使用 <code>WNOHANG</code> 时返回 0 表示暂时没有可报告的状态，失败返回 -1。读取退出码前先判断 <code>WIFEXITED(status)</code>，若是信号终止则用 <code>WIFSIGNALED(status)</code> 和 <code>WTERMSIG(status)</code>。<code>fork()</code> 和 <code>execvp()</code> 在 <code>&lt;unistd.h&gt;</code>，<code>waitpid()</code> 在 <code>&lt;sys/wait.h&gt;</code>。 <a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man2/fork.2.html">fork(2)</a> · <a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man2/waitpid.2.html">waitpid(2)</a></p>
+<h3 id="用管道重定向两条命令"><a href="#用管道重定向两条命令" class="headerlink" title="用管道重定向两条命令"></a>用管道重定向两条命令</h3><p>以 <code>ls | wc -l</code> 为例。父进程先调用 <code>pipe(pipefd)</code>，成功返回 0，<code>pipefd[0]</code> 是读端，<code>pipefd[1]</code> 是写端。然后启动两个子进程：</p>
+<ol>
+<li>ls 子进程把写端用 <code>dup2(pipefd[1], STDOUT_FILENO)</code> 接到标准输出，关闭原本的管道描述符，然后 <code>execvp()</code>。</li>
+<li>wc 子进程把读端用 <code>dup2(pipefd[0], STDIN_FILENO)</code> 接到标准输入，关闭原本的管道描述符，然后 <code>execvp()</code>。</li>
+<li>父进程关闭自己持有的两端，再分别 <code>waitpid()</code>。所有写端副本关闭、管道内的数据读完后，wc 才读到 <code>EOF</code>。</li>
+</ol>
+<p><code>dup2()</code> 成功返回目标 fd，失败返回 -1。重定向后关闭原描述符时，如果原 fd 与目标 fd 相同，要保留这个 fd。需要让独立进程通过路径打开管道时，可以用 <code>mkfifo()</code> 创建命名管道，双方再各自 <code>open()</code> 读端或写端，结束后按约定 <code>unlink()</code>。 <a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man7/pipe.7.html">pipe(7)</a> · <a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man2/dup.2.html">dup(2)</a></p>
+<h3 id="接收退出信号"><a href="#接收退出信号" class="headerlink" title="接收退出信号"></a>接收退出信号</h3><p><code>sigemptyset(&amp;sa.sa_mask)</code> → 配置 <code>sa_handler</code> 与 <code>sa_flags</code> → <code>sigaction(SIGINT, &amp;sa, NULL)</code> → 主循环检查退出标志 → 清理资源。需要处理 <code>SIGTERM</code> 时，再为它调用一次 <code>sigaction()</code>。给其他进程发信号用 <code>kill(pid, sig)</code>；<code>sigaction()</code> 和 <code>kill()</code> 成功返回 0，失败 -1。</p>
+<p>处理函数可以只设置 <code>volatile sig_atomic_t</code> 标志，关闭文件、打印日志等操作放回主流程。<code>printf()</code>、<code>malloc()</code> 等函数不能在信号处理函数里调用。若主循环可能长期阻塞，需要一并处理唤醒，例如使用 <code>pselect()</code> 协调信号掩码和 I&#x2F;O 等待。头文件为 <code>&lt;signal.h&gt;</code>。 <a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man2/sigaction.2.html">sigaction(2)</a> · <a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man7/signal-safety.7.html">signal-safety(7)</a></p>
+<h3 id="共享内存与消息队列"><a href="#共享内存与消息队列" class="headerlink" title="共享内存与消息队列"></a>共享内存与消息队列</h3><table>
+<thead>
+<tr>
+<th>任务</th>
+<th>调用顺序</th>
+<th>清理及易错点</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>POSIX 共享内存</td>
+<td>创建方 <code>shm_open(name, O_CREAT | O_EXCL | O_RDWR, 0600)</code> → <code>ftruncate</code> 设大小 → <code>mmap(MAP_SHARED)</code> → 初始化并通知。使用方收到就绪通知 → 用同一名称 <code>shm_open</code> → <code>mmap</code></td>
+<td><code>shm_open()</code> 返回 fd 或 -1，<code>mmap()</code> 失败返回 <code>MAP_FAILED</code>。双方各自 <code>munmap()</code>、<code>close()</code>。按约定由一方 <code>shm_unlink()</code>。共享数据用进程共享锁或信号量同步。</td>
+</tr>
+<tr>
+<td>System V 共享内存</td>
+<td>双方用同一 key 调用 <code>shmget</code> → <code>shmat</code> → 读写共享区 → <code>shmdt</code></td>
+<td><code>shmget()</code> 返回共享内存 ID 或 -1，<code>shmat()</code> 失败返回 <code>(void *)-1</code>。由负责清理的一方调用 <code>shmctl(id, IPC_RMID, NULL)</code>。</td>
+</tr>
+<tr>
+<td>System V 消息队列</td>
+<td><code>msgget</code> 创建或打开 → 发送方 <code>msgsnd</code> → 接收方 <code>msgrcv</code></td>
+<td>消息结构第一个字段为 long <code>mtype</code>，发送时必须大于 0。<code>msgsz</code> 只计算消息正文，不包含 <code>mtype</code>。<code>msgsnd()</code> 成功返回 0，<code>msgrcv()</code> 成功返回正文长度。清理用 <code>msgctl(id, IPC_RMID, NULL)</code>。</td>
+</tr>
+</tbody></table>
+<p>POSIX 共享内存使用 <code>&lt;sys/mman.h&gt;</code>，System V 两类接口分别使用 <code>&lt;sys/shm.h&gt;</code> 和 <code>&lt;sys/msg.h&gt;</code>。 <a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man3/shm_open.3.html">shm_open(3)</a> · <a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man2/shmop.2.html">shmop(2)</a> · <a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man2/msgop.2.html">msgop(2)</a></p>
+<h2 id="6-POSIX-线程与同步"><a href="#6-POSIX-线程与同步" class="headerlink" title="6. POSIX 线程与同步"></a>6. POSIX 线程与同步</h2><h3 id="生产者与消费者的调用流程"><a href="#生产者与消费者的调用流程" class="headerlink" title="生产者与消费者的调用流程"></a>生产者与消费者的调用流程</h3><ol>
+<li><strong>主线程准备队列。</strong> 调用 <code>pthread_mutex_init()</code> 和 <code>pthread_cond_init()</code>，再用 <code>pthread_create()</code> 启动生产者和消费者。</li>
+<li><strong>消费者等待。</strong> 用 <code>pthread_mutex_lock()</code> 加锁，队列为空且生产未结束时，在 <code>while</code> 中调用 <code>pthread_cond_wait()</code>。等待期间锁会释放，返回时已经重新持锁。</li>
+<li><strong>生产者放入任务。</strong> 用同一把锁保护入队，调用 <code>pthread_cond_signal()</code> 唤醒等待者，再 <code>pthread_mutex_unlock()</code>。</li>
+<li><strong>消费者取出任务。</strong> 醒来后再次检查队列，在锁内取出任务，再解锁处理。生产结束时，生产者持锁设置结束标志并调用 <code>pthread_cond_broadcast()</code>，消费者在队列为空且生产结束时退出。</li>
+<li><strong>主线程回收。</strong> 用 <code>pthread_join()</code> 等待生产者和消费者结束，再调用 <code>pthread_cond_destroy()</code> 和 <code>pthread_mutex_destroy()</code>。</li>
+</ol>
+<h3 id="线程-API-速查"><a href="#线程-API-速查" class="headerlink" title="线程 API 速查"></a>线程 API 速查</h3><table>
+<thead>
+<tr>
+<th>任务</th>
+<th>调用顺序</th>
+<th>查询要点</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>创建和回收线程</td>
+<td>准备参数 → <code>pthread_create(&amp;tid, NULL, entry, arg)</code> → <code>pthread_join(tid, &amp;result)</code></td>
+<td>入口类型为 void *entry(void *)。arg 指向的对象在线程使用期间必须有效。若选择 <code>pthread_detach()</code>，该线程退出后自动回收线程资源，也不能再 join。</td>
+</tr>
+<tr>
+<td>保护共享数据</td>
+<td><code>pthread_mutex_init</code> → <code>pthread_mutex_lock</code> → 读写共享状态 → <code>pthread_mutex_unlock</code> → <code>pthread_mutex_destroy</code></td>
+<td>对同一共享状态的读写应使用同一把锁。在线程全部停止使用锁后再销毁。</td>
+</tr>
+<tr>
+<td>等条件成立</td>
+<td><code>pthread_cond_init</code> → 加锁 → while 条件不成立就 <code>pthread_cond_wait</code> → 处理共享数据 → 解锁 → 使用完毕后销毁条件变量</td>
+<td><code>pthread_cond_wait(&amp;cond, &amp;mutex)</code> 在进入等待时释放锁，返回前重新加锁。通知方持锁修改状态，再调用 <code>pthread_cond_signal()</code> 或 <code>pthread_cond_broadcast()</code>。醒来后在锁内重新检查条件。</td>
+</tr>
+<tr>
+<td>等待任务或限制可用资源数</td>
+<td><code>sem_init</code> → <code>sem_wait</code> &#x2F; <code>sem_post</code> → <code>sem_destroy</code></td>
+<td>线程间使用 <code>sem_init(&amp;sem, 0, 初始值)</code>。<code>sem_wait()</code> 成功返回 0，失败返回 -1，遇到 <code>EINTR</code> 可重试。跨进程使用未命名信号量时，对象必须放在共享内存中，<code>pshared</code> 传非 0。</td>
+</tr>
+</tbody></table>
+<p>编译和链接 pthread 代码用 <code>gcc -Wall -Wextra -pthread demo.c -o demo</code>。pthread 接口使用 <code>&lt;pthread.h&gt;</code>，sem 接口使用 <code>&lt;semaphore.h&gt;</code>。 <a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man3/pthread_create.3.html">pthread_create(3)</a> · <a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man3/pthread_cond_wait.3p.html">pthread_cond_wait(3p)</a> · <a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man3/sem_wait.3.html">sem_wait(3)</a></p>
+<h2 id="查手册和排查阻塞"><a href="#查手册和排查阻塞" class="headerlink" title="查手册和排查阻塞"></a>查手册和排查阻塞</h2><ul>
+<li><code>man 2 accept</code>、<code>man 2 read</code>、<code>man 2 waitpid</code> 查系统调用的原型和错误码。<code>man 3 pthread_create</code>、<code>man 3 fgets</code> 查库函数。<code>man 7 tcp</code>、<code>man 7 epoll</code> 查接口配套机制。</li>
+<li>返回 -1 表示失败的接口，先检查返回值再读 <code>errno</code>。多数 pthread_* 接口失败时直接返回错误编号，用 <code>strerror(rc)</code> 读取错误描述。</li>
+<li>程序长时间没输出时，用 <code>strace -f -o trace.log ./demo</code> 查看各进程是否停在 <code>accept()</code>、<code>recv()</code> 或 <code>waitpid()</code>。TCP 实验可用 <code>ss -ltn</code> 检查本机监听地址和端口。</li>
+</ul>
+
+      </section>
+
+      
+      
+        <nav class="article-nav">
+          
+          
+            <div class="article-nav-item layout-padding">
+  <article class="card-container article-nav-card content-padding--primary soft-size--large soft-style--box">
+    
+    <div class="card-text">
+      
+        <a href="/2026/08/29/linux-makefile-complete-guide/" itemprop="url">
+          <h2 class="card-text--title text-ellipsis">Linux Makefile 与 CMake 速查：语法、常用 API 和构建实例</h2>
+        </a>
+      
+      <div class="card-text--row">Older</div>
+    </div>
+  </article>
+</div>
+          
+        </nav>
+      
+
+      <section class="page-message-container layout-padding">
+        
+
+
+  
+  
+
+  
+  
+
+
+      </section>
+    </div>
+    <div class="widget-info">
+      <section class="widget-author widget-item layout-margin content-padding--primary soft-size--large soft-style--box">
+  <div class="widget-body">
+    
+      <img src="https://github.com/afterTvT.png" class="soft-size--round soft-style--box" alt="afterTvT">
+    
+    
+      <h2>afterTvT</h2>
+    
+    
+      <p>记录学习、技术与生活</p>
+    
+
+    <div class="count-box">
+      <div class="count-box--item">
+        <svg class="icon icon-article" viewBox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg">
+  <path d="M240.51564747 647.74217627h196.07203239c16.59071043 0 30.16492806-13.57421762 30.16492805-30.16492806V165.10332731c0-33.18142087-30.16492806-60.32985613-60.32985612-60.32985611H245.04038668C225.43318342 104.7734712 210.35071939 119.85593522 210.35071939 139.46313845V617.57724821c0 16.59071043 13.57421762 30.16492806 30.16492808 30.16492806z m663.62841731-452.47392089v482.63884894c0 33.18142087-27.14843525 60.32985613-60.32985612 60.32985613H180.18579134c-33.18142087 0-60.32985613-27.14843525-60.32985612-60.32985613V195.26825538c-49.77213131 0-90.49478418 40.72265287-90.49478417 90.49478417v452.4739209c0 49.77213131 40.72265287 90.49478418 90.49478417 90.49478417h286.56681657c16.59071043 0 30.16492806 13.57421762 30.16492807 30.16492807s13.57421762 30.16492806 30.16492805 30.16492806h90.49478418c16.59071043 0 30.16492806-13.57421762 30.16492805-30.16492806s13.57421762-30.16492806 30.16492807-30.16492807h286.56681657c49.77213131 0 90.49478418-40.72265287 90.49478417-90.49478417V285.76303955c0-49.77213131-40.72265287-90.49478418-90.49478417-90.49478417zM587.41232014 647.74217627h191.54729318c19.60720323 0 34.68966726-15.08246403 34.68966729-34.68966727V134.93839925c0-16.59071043-13.57421762-30.16492806-30.16492808-30.16492805H617.57724821c-30.16492806 0-60.32985613 27.14843525-60.32985612 60.32985611v452.4739209c0 16.59071043 13.57421762 30.16492806 30.16492805 30.16492806z" fill="currentColor"></path>
+</svg>
+        <span>9</span>
+      </div>
+      <div class="count-box--item">
+        <svg class="icon icon-categories" viewBox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg">
+  <path d="M900.3614811 257.09082106h-339.81629553l-67.96326003-101.9448889c-19.41807444-29.12711113-48.54518557-43.69066667-82.52681443-43.69066667H123.6385189c-53.39970333 0-97.09036999 43.69066667-97.09037113 97.09036999v582.54222222c0 53.39970333 43.69066667 97.09036999 97.09037113 97.09037002h776.7229622c53.39970333 0 97.09036999-43.69066667 97.09037113-97.09037002V354.18119104c0-53.39970333-43.69066667-97.09036999-97.09037113-97.09036998z m-97.09036999 242.72592554H220.72888889c-24.27259221 0-48.54518557-24.27259221-48.54518556-48.54518556s24.27259221-48.54518557 48.54518556-48.54518444h582.54222222c24.27259221 0 48.54518557 24.27259221 48.54518556 48.54518444s-24.27259221 48.54518557-48.54518556 48.54518556z" fill="currentColor"></path>
+</svg>
+        1
+      </div>
+      <div class="count-box--item">
+        <svg class="icon icon-tags" viewBox="0 0 1098 1024" version="1.1" xmlns="http://www.w3.org/2000/svg">
+  <path d="M283.42180005 272q0-28.38857157-20.09142843-48.48000001t-48.47999998-20.09142842-48.48000002 20.09142842-20.09142846 48.48000001 20.09142846 48.48 48.48000002 20.09142843 48.47999998-20.09142843 20.09142843-48.48zM855.0332285 580.57142843q0 28.38857157-19.81714313 48.2057147l-263.03999997 263.58857157q-20.9142853 19.81714313-48.75428534 19.81714312-28.38857157 0-48.20571468-19.81714312l-383.04-383.58857157q-20.36571468-19.81714313-34.55999999-54.10285688t-14.19428534-62.6742853l0-222.85714313q0-27.84000002 20.36571469-48.20571469t48.2057147-20.36571466l222.85714313 0q28.38857157 0 62.6742853 14.19428529t54.65142842 34.55999999l383.04000001 382.49142843q19.81714313 20.9142853 19.81714314 48.75428532zM1060.74751475 580.57142843q0 28.38857157-19.81714313 48.2057147l-263.04 263.58857157q-20.9142853 19.81714313-48.75428531 19.81714312-19.26857155 0-31.61142843-7.47428531t-28.38857159-24.13714314l251.79428534-251.7942853q19.81714313-19.81714313 19.81714308-48.20571469 0-27.84000002-19.81714308-48.75428531l-383.04000001-382.49142845q-20.36571468-20.36571468-54.65142842-34.55999999t-62.67428532-14.19428534l120 0q28.38857157 0 62.67428532 14.19428534t54.65142842 34.55999999l383.03999998 382.49142845q19.81714313 20.9142853 19.81714314 48.75428531z" fill="currentColor"></path>
+</svg>
+        25
+      </div>
+    </div>
+  </div>
+</section>
+
+      
+
+      
+<section class="widet-notice widget-item layout-margin content-padding--primary soft-size--large soft-style--box">
+  <div class="widget-title">
+    <svg class="icon icon-notice" viewBox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg">
+  <path d="M512 945.02305225v28.15620663a24.27259221 24.27259221 0 0 1-24.27259221 24.27259335H394.0352a48.54518557 48.54518557 0 0 1-41.74885888-23.78714112l-110.68302222-184.47170332a132.04290333 132.04290333 0 0 1-17.47626667-48.54518557h118.4502511a200.97706667 200.97706667 0 0 1 76.21594113 14.56355556l20.38897777 133.49925888a48.54518557 48.54518557 0 0 0 36.40888888 27.67075555l16.01991111 2.91271112a24.27259221 24.27259221 0 0 1 20.38897778 25.72894889zM997.45185223 463.45481443a194.18074112 194.18074112 0 0 1-38.8361489 116.50844445 24.75804445 24.75804445 0 0 1-36.4088889 0l-34.95253333-34.95253333a24.27259221 24.27259221 0 0 1-2.91271111-30.58346667 97.09036999 97.09036999 0 0 0 0-106.79940665 24.27259221 24.27259221 0 0 1 2.91271111-30.58346666l34.95253333-34.95253334a24.75804445 24.75804445 0 0 1 18.93262223-7.28177777 26.2144 26.2144 0 0 1 17.47626667 9.70903665A194.18074112 194.18074112 0 0 1 997.45185223 463.45481443z m-194.18074112-388.36148111v776.72296335a48.54518557 48.54518557 0 0 1-48.54518556 48.54518443h-28.64165888a48.54518557 48.54518557 0 0 1-33.98163001-14.07810332l-145.63555556-143.20829668A291.27111111 291.27111111 0 0 0 342.57730333 657.63555556H172.18370333a145.63555556 145.63555556 0 0 1-145.63555556-145.63555556v-97.09036999a145.63555556 145.63555556 0 0 1 145.63555556-145.63555556h170.3936a291.27111111 291.27111111 0 0 0 206.31703779-85.43952668l145.63555555-143.20829554a48.54518557 48.54518557 0 0 1 33.98162888-14.07810446H754.72592555a48.54518557 48.54518557 0 0 1 48.54518556 48.54518555z" fill="currentColor"></path>
+</svg>
+    <span>NOTICE</span>
+  </div>
+  <div class="widget-body">
+    <p>flex-block主题部分重构，详情查看https://github.com/miiiku/flex-block</p>
+  </div>
+</section>
+
+
+      <section class="widget-categories widget-item layout-margin content-padding--primary soft-size--large soft-style--box">
+  <div class="widget-title">
+    <svg class="icon icon-categories" viewBox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg">
+  <path d="M900.3614811 257.09082106h-339.81629553l-67.96326003-101.9448889c-19.41807444-29.12711113-48.54518557-43.69066667-82.52681443-43.69066667H123.6385189c-53.39970333 0-97.09036999 43.69066667-97.09037113 97.09036999v582.54222222c0 53.39970333 43.69066667 97.09036999 97.09037113 97.09037002h776.7229622c53.39970333 0 97.09036999-43.69066667 97.09037113-97.09037002V354.18119104c0-53.39970333-43.69066667-97.09036999-97.09037113-97.09036998z m-97.09036999 242.72592554H220.72888889c-24.27259221 0-48.54518557-24.27259221-48.54518556-48.54518556s24.27259221-48.54518557 48.54518556-48.54518444h582.54222222c24.27259221 0 48.54518557 24.27259221 48.54518556 48.54518444s-24.27259221 48.54518557-48.54518556 48.54518556z" fill="currentColor"></path>
+</svg>
+      <span>CATEGORIES</span>
+  </div>
+  <div class="widget-body">
+    <ul class="categories-list">
+      
+        <li class="categories-list-item">
+          <a href="/categories/%E6%8A%80%E6%9C%AF%E7%AC%94%E8%AE%B0/">
+            技术笔记 (9)
+          </a>
+        </li>
+        
+    </ul>
+  </div>
+</section>
+
+      <section class="widget-tags widget-item  layout-margin content-padding--primary soft-size--large soft-style--box">
+  <div class="widget-title">
+    <svg class="icon icon-tags" viewBox="0 0 1098 1024" version="1.1" xmlns="http://www.w3.org/2000/svg">
+  <path d="M283.42180005 272q0-28.38857157-20.09142843-48.48000001t-48.47999998-20.09142842-48.48000002 20.09142842-20.09142846 48.48000001 20.09142846 48.48 48.48000002 20.09142843 48.47999998-20.09142843 20.09142843-48.48zM855.0332285 580.57142843q0 28.38857157-19.81714313 48.2057147l-263.03999997 263.58857157q-20.9142853 19.81714313-48.75428534 19.81714312-28.38857157 0-48.20571468-19.81714312l-383.04-383.58857157q-20.36571468-19.81714313-34.55999999-54.10285688t-14.19428534-62.6742853l0-222.85714313q0-27.84000002 20.36571469-48.20571469t48.2057147-20.36571466l222.85714313 0q28.38857157 0 62.6742853 14.19428529t54.65142842 34.55999999l383.04000001 382.49142843q19.81714313 20.9142853 19.81714314 48.75428532zM1060.74751475 580.57142843q0 28.38857157-19.81714313 48.2057147l-263.04 263.58857157q-20.9142853 19.81714313-48.75428531 19.81714312-19.26857155 0-31.61142843-7.47428531t-28.38857159-24.13714314l251.79428534-251.7942853q19.81714313-19.81714313 19.81714308-48.20571469 0-27.84000002-19.81714308-48.75428531l-383.04000001-382.49142845q-20.36571468-20.36571468-54.65142842-34.55999999t-62.67428532-14.19428534l120 0q28.38857157 0 62.67428532 14.19428534t54.65142842 34.55999999l383.03999998 382.49142845q19.81714313 20.9142853 19.81714314 48.75428531z" fill="currentColor"></path>
+</svg>
+    <span>TAGS</span>
+  </div>
+  <div class="widget-body">
+    <div class="tags-cloud">
+      <a href="/tags/C-%E8%AF%AD%E8%A8%80/" style="font-size: 10px;" class="tags-cloud-0">C 语言</a> <a href="/tags/C/" style="font-size: 10px;" class="tags-cloud-0">C++</a> <a href="/tags/CMake/" style="font-size: 10px;" class="tags-cloud-0">CMake</a> <a href="/tags/CubeMX/" style="font-size: 10px;" class="tags-cloud-0">CubeMX</a> <a href="/tags/C%E8%AF%AD%E8%A8%80/" style="font-size: 10px;" class="tags-cloud-0">C语言</a> <a href="/tags/FreeRTOS/" style="font-size: 10px;" class="tags-cloud-0">FreeRTOS</a> <a href="/tags/GCC/" style="font-size: 10px;" class="tags-cloud-0">GCC</a> <a href="/tags/GitHub-Pages/" style="font-size: 10px;" class="tags-cloud-0">GitHub Pages</a> <a href="/tags/HAL/" style="font-size: 10px;" class="tags-cloud-0">HAL</a> <a href="/tags/Hexo/" style="font-size: 10px;" class="tags-cloud-0">Hexo</a> <a href="/tags/Linux/" style="font-size: 16.67px;" class="tags-cloud-7">Linux</a> <a href="/tags/Makefile/" style="font-size: 10px;" class="tags-cloud-0">Makefile</a> <a href="/tags/OpenCV/" style="font-size: 10px;" class="tags-cloud-0">OpenCV</a> <a href="/tags/PID/" style="font-size: 10px;" class="tags-cloud-0">PID</a> <a href="/tags/RTOS/" style="font-size: 10px;" class="tags-cloud-0">RTOS</a> <a href="/tags/STM32/" style="font-size: 16.67px;" class="tags-cloud-7">STM32</a> <a href="/tags/Ubuntu/" style="font-size: 10px;" class="tags-cloud-0">Ubuntu</a> <a href="/tags/%E5%8D%9A%E5%AE%A2%E6%90%AD%E5%BB%BA/" style="font-size: 10px;" class="tags-cloud-0">博客搭建</a> <a href="/tags/%E5%8D%A1%E5%B0%94%E6%9B%BC%E6%BB%A4%E6%B3%A2/" style="font-size: 10px;" class="tags-cloud-0">卡尔曼滤波</a> <a href="/tags/%E5%91%BD%E4%BB%A4%E8%A1%8C/" style="font-size: 10px;" class="tags-cloud-0">命令行</a> <a href="/tags/%E5%B5%8C%E5%85%A5%E5%BC%8F/" style="font-size: 20px;" class="tags-cloud-10">嵌入式</a> <a href="/tags/%E6%8E%A7%E5%88%B6%E7%AE%97%E6%B3%95/" style="font-size: 13.33px;" class="tags-cloud-3">控制算法</a> <a href="/tags/%E7%B3%BB%E7%BB%9F%E7%BC%96%E7%A8%8B/" style="font-size: 10px;" class="tags-cloud-0">系统编程</a> <a href="/tags/%E8%AE%A1%E7%AE%97%E6%9C%BA%E8%A7%86%E8%A7%89/" style="font-size: 10px;" class="tags-cloud-0">计算机视觉</a> <a href="/tags/%E9%80%9A%E4%BF%A1%E5%8D%8F%E8%AE%AE/" style="font-size: 10px;" class="tags-cloud-0">通信协议</a>
+    </div>
+  </div>
+</section>
+    </div>
+  </article>
+</div>
+
+
+    <!-- footer container -->
+<footer id="footer" class="footer">
+  <div class="footer-container">
+    
+    <div class="social-icons">
+      
+        
+      
+        
+      
+        
+      
+        
+          <a href="https://github.com/afterTvT" class="soft-size--primary soft-style--box" target="_blank" rel="noopener noreferrer">
+            <svg class="icon icon-github" viewBox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg">
+  <path d="M64.6 512c0 195.6 125.4 361.9 300.1 422.9 23.5 5.9 19.9-10.8 19.9-22.2v-77.6c-135.8 15.9-141.3-74-150.5-89-18.5-31.5-61.9-39.5-49-54.5 31-15.9 62.5 4 98.9 58 26.4 39.1 77.9 32.5 104.1 26 5.7-23.5 17.9-44.5 34.7-60.9-140.7-25.2-199.4-111.1-199.4-213.3 0-49.5 16.4-95.1 48.4-131.8-20.4-60.6 1.9-112.4 4.9-120.1 58.2-5.2 118.5 41.6 123.3 45.3 33.1-8.9 70.8-13.7 112.9-13.7 42.4 0 80.3 4.9 113.5 13.9 11.3-8.6 67.3-48.8 121.4-43.9 2.9 7.7 24.7 58.3 5.5 118.1 32.5 36.8 49 82.8 49 132.4 0 102.3-59 188.3-200.2 213.2 23.5 23.3 38.1 55.5 38.1 91.1v112.7c0.8 9 0 17.9 15.1 17.9C832.7 877 960.4 709.4 960.4 512.1c0-247.5-200.6-447.9-447.9-447.9C265 64.1 64.6 264.5 64.6 512z"></path>
+</svg>
+          </a>
+        
+      
+        
+      
+    </div>
+     
+    <p>&copy; 2026 <a href="/" target="_blank">afterTvT</a></p>
+
+    
+
+    <p>Powered by <a href="https://hexo.io" target="_blank" rel="noopener noreferrer">Hexo</a> Theme - <a href="https://github.com/miiiku/flex-block" target="_blank" rel="noopener noreferrer author">flex-block</a></p>
+
+    <p>
+      <a href="javascript:;" id="theme-light">🌞 浅色</a>
+      <a href="javascript:;" id="theme-dark">🌛 深色</a>
+      <a href="javascript:;" id="theme-auto">🤖️ 自动</a>
+    </p>
+  </div>
+</footer>
+  </div>
+
+  <div class="back-to-top-fixed soft-size--round soft-style--box">
+    <svg class="icon icon-back-to-top" viewBox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg">
+      <path d="M725.333333 426.666667c-12.8 0-21.333333-4.266667-29.866667-12.8l-213.333333-213.333333c-17.066667-17.066667-17.066667-42.666667 0-59.733333s42.666667-17.066667 59.733333 0l213.333333 213.333333c17.066667 17.066667 17.066667 42.666667 0 59.733333C746.666667 422.4 738.133333 426.666667 725.333333 426.666667z"></path>
+      <path d="M298.666667 426.666667c-12.8 0-21.333333-4.266667-29.866667-12.8-17.066667-17.066667-17.066667-42.666667 0-59.733333l213.333333-213.333333c17.066667-17.066667 42.666667-17.066667 59.733333 0s17.066667 42.666667 0 59.733333l-213.333333 213.333333C320 422.4 311.466667 426.666667 298.666667 426.666667z"></path>
+      <path d="M512 896c-25.6 0-42.666667-17.066667-42.666667-42.666667L469.333333 170.666667c0-25.6 17.066667-42.666667 42.666667-42.666667s42.666667 17.066667 42.666667 42.666667l0 682.666667C554.666667 878.933333 537.6 896 512 896z"></path>
+    </svg>
+  </div>
+
+  
+  
+
+
+
+
+
+
+
+
+<!-- copy button  -->
+<script src="https://cdn.jsdelivr.net/npm/clipboard@2.0.11/dist/clipboard.min.js"></script>
+
+<!-- https://clipboardjs.com/ -->
+
+
+
+
+
+
+
+
+
+
+  
+
+
+  
+
+
+  
+
+
+
+
+<script src="/js/script.js"></script>
+
+
+  
+  <!-- 尾部用户自定义相关内容 -->
+</body>
+</html>
