@@ -145,6 +145,15 @@
       
       
       <section class="article-entry markdown-body layout-margin content-padding--large soft-size--large soft-style--box">
+        
+<details class="article-toc">
+  <summary id="article-toc-label">文章目录</summary>
+  <nav aria-labelledby="article-toc-label">
+    <ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#%E4%B8%80%E3%80%81%E5%87%86%E5%A4%87%E7%8E%AF%E5%A2%83"><span class="toc-text">一、准备环境</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E4%BA%8C%E3%80%81%E5%AE%89%E8%A3%85%E5%B9%B6%E5%88%9B%E5%BB%BA-Hexo-%E5%8D%9A%E5%AE%A2"><span class="toc-text">二、安装并创建 Hexo 博客</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E4%B8%89%E3%80%81%E5%88%9B%E5%BB%BA-GitHub-%E4%BB%93%E5%BA%93%E5%92%8C-Pages"><span class="toc-text">三、创建 GitHub 仓库和 Pages</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E5%9B%9B%E3%80%81%E9%85%8D%E7%BD%AE-Hexo-%E9%83%A8%E7%BD%B2"><span class="toc-text">四、配置 Hexo 部署</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E4%BA%94%E3%80%81%E5%86%99%E6%96%87%E7%AB%A0%E5%92%8C%E5%8F%91%E5%B8%83%E5%8D%9A%E5%AE%A2"><span class="toc-text">五、写文章和发布博客</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E5%85%AD%E3%80%81%E7%BD%91%E7%BB%9C%E5%92%8C-GitHub-%E7%99%BB%E5%BD%95%E9%97%AE%E9%A2%98"><span class="toc-text">六、网络和 GitHub 登录问题</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E4%B8%83%E3%80%81%E6%9C%80%E5%AE%B9%E6%98%93%E5%87%BA%E9%94%99%E7%9A%84%E5%9C%B0%E6%96%B9"><span class="toc-text">七、最容易出错的地方</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#1-%E6%8A%8A%E6%98%BE%E7%A4%BA%E5%90%8D%E5%BD%93%E6%88%90%E7%94%A8%E6%88%B7%E5%90%8D"><span class="toc-text">1. 把显示名当成用户名</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#2-%E5%87%BA%E7%8E%B0-Repository-not-found"><span class="toc-text">2. 出现 Repository not found</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#3-%E5%87%BA%E7%8E%B0-rejected-fetch-first"><span class="toc-text">3. 出现 rejected (fetch first)</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#4-%E9%A1%B5%E9%9D%A2%E6%89%93%E5%BC%80%E5%90%8E%E6%A0%B7%E5%BC%8F%E4%B8%A2%E5%A4%B1%E6%88%96%E5%9B%BE%E7%89%87-404"><span class="toc-text">4. 页面打开后样式丢失或图片 404</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#5-GitHub-%E6%9C%89%E6%8F%90%E4%BA%A4%EF%BC%8C%E7%BD%91%E7%AB%99%E5%8D%B4%E6%B2%A1%E6%9C%89%E6%9B%B4%E6%96%B0"><span class="toc-text">5. GitHub 有提交，网站却没有更新</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E5%85%AB%E3%80%81%E5%85%8D%E8%B4%B9%E6%9B%B4%E6%8D%A2%E4%B8%BB%E9%A2%98"><span class="toc-text">八、免费更换主题</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E4%B9%9D%E3%80%81%E6%97%A5%E5%B8%B8%E4%BD%BF%E7%94%A8%E6%B8%85%E5%8D%95"><span class="toc-text">九、日常使用清单</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E5%8D%81%E3%80%81%E5%86%99%E4%B8%80%E7%AF%87%E6%8E%92%E7%89%88%E6%B8%85%E6%99%B0%E7%9A%84%E6%AD%A3%E5%BC%8F%E6%96%87%E7%AB%A0"><span class="toc-text">十、写一篇排版清晰的正式文章</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#%E5%B8%B8%E7%94%A8%E6%96%87%E5%AD%97%E6%A0%BC%E5%BC%8F"><span class="toc-text">常用文字格式</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#%E4%BA%8C%E7%BA%A7%E6%A0%87%E9%A2%98%E7%A4%BA%E4%BE%8B"><span class="toc-text">二级标题示例</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#%E5%88%97%E8%A1%A8%E3%80%81%E4%BB%BB%E5%8A%A1%E6%B8%85%E5%8D%95%E5%92%8C%E8%A1%A8%E6%A0%BC"><span class="toc-text">列表、任务清单和表格</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#%E4%BB%A3%E7%A0%81%E5%9D%97"><span class="toc-text">代码块</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E5%8D%81%E4%B8%80%E3%80%81%E5%9C%A8%E6%96%87%E7%AB%A0%E4%B8%AD%E6%8F%92%E5%85%A5%E5%9B%BE%E7%89%87"><span class="toc-text">十一、在文章中插入图片</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E5%8D%81%E4%BA%8C%E3%80%81%E5%9C%A8%E6%96%87%E7%AB%A0%E4%B8%AD%E7%BB%98%E5%88%B6%E6%B5%81%E7%A8%8B%E5%9B%BE"><span class="toc-text">十二、在文章中绘制流程图</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E5%8D%81%E4%B8%89%E3%80%81%E5%8F%91%E5%B8%83%E5%89%8D%E6%A3%80%E6%9F%A5"><span class="toc-text">十三、发布前检查</span></a></li></ol>
+  </nav>
+</details>
+
+
         <p>这是我的第一篇正式博客。我会记录使用 Hexo 搭建个人博客、部署到 GitHub Pages 的完整过程，也把后续写文章时常用的 Markdown 排版、图片、代码和流程图整理到一起。</p>
 <p>内容包含几个很容易踩到的坑：账号名和显示名的区别、网络连接、推送失败，以及如何免费更换主题。</p>
 <span id="more"></span>
@@ -403,8 +412,6 @@
     </div>
   </div>
 </section>
-
-      
 
       
 <section class="widet-notice widget-item layout-margin content-padding--primary soft-size--large soft-style--box">
