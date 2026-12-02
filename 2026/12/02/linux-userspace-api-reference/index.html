@@ -145,50 +145,187 @@
       
       
       <section class="article-entry markdown-body layout-margin content-padding--large soft-size--large soft-style--box">
-        <p>跟着 B 站讯为电子和尚硅谷的 Linux 编程课程学习时，写实验经常要回头查三件事：先调哪个函数，下一步拿哪个返回值，以及结束时要释放什么。这里按 Linux 用户态 C 编程的常见任务整理，涵盖文件、进程、IPC、线程和网络通信，可用函数名在页内直接搜索。</p>
+        <p>跟着讯为电子和尚硅谷的 Linux 编程课程做实验时，这篇笔记可以用来查三件事：先调哪个 API，下一步用哪个返回值，结束时要释放什么。第一次学，建议从文件描述符和文件读写开始。复习时，可以从目录直接跳到对应任务。</p>
 <span id="more"></span>
 
-<h2 id="按任务查询"><a href="#按任务查询" class="headerlink" title="按任务查询"></a>按任务查询</h2><table>
+<h2 id="目录索引"><a href="#目录索引" class="headerlink" title="目录索引"></a>目录索引</h2><ol>
+<li><a href="#1-%E6%96%87%E4%BB%B6%E6%8F%8F%E8%BF%B0%E7%AC%A6%E4%B8%8E%E8%BF%94%E5%9B%9E%E5%80%BC">文件描述符与返回值</a> · 第一次使用 <code>open</code>、<code>read</code>、<code>close</code></li>
+<li><a href="#2-%E6%96%87%E4%BB%B6%E3%80%81%E7%9B%AE%E5%BD%95%E4%B8%8E%E5%86%85%E5%AD%98%E6%98%A0%E5%B0%84">文件、目录与内存映射</a> · 复制文件、定位偏移、读目录</li>
+<li><a href="#3-%E8%BF%9B%E7%A8%8B%E3%80%81%E4%BF%A1%E5%8F%B7%E4%B8%8E-IPC">进程、信号与 IPC</a> · 启动命令、管道、信号、共享内存、消息队列</li>
+<li><a href="#4-POSIX-%E7%BA%BF%E7%A8%8B%E4%B8%8E%E5%90%8C%E6%AD%A5">POSIX 线程与同步</a> · 启动线程、互斥锁、条件变量、信号量</li>
+<li><a href="#5-TCP-%E6%9C%8D%E5%8A%A1%E7%AB%AF%E5%92%8C%E5%AE%A2%E6%88%B7%E7%AB%AF">TCP 服务端和客户端</a> · 创建、监听、连接、接收连接和收发</li>
+<li><a href="#6-UDP-%E6%95%B0%E6%8D%AE%E6%8A%A5">UDP 数据报</a> · 绑定端口、发数据、接收和回包</li>
+<li><a href="#7-I-O-%E5%A4%9A%E8%B7%AF%E5%A4%8D%E7%94%A8">I&#x2F;O 多路复用</a> · <code>select</code>、<code>poll</code>、<code>epoll</code></li>
+<li><a href="#8-%E6%9F%A5%E6%89%8B%E5%86%8C%E5%92%8C%E6%8E%92%E6%9F%A5%E9%98%BB%E5%A1%9E">查手册和排查阻塞</a> · <code>man</code>、<code>strace</code>、<code>ss</code></li>
+</ol>
+<h2 id="1-文件描述符与返回值"><a href="#1-文件描述符与返回值" class="headerlink" title="1. 文件描述符与返回值"></a>1. 文件描述符与返回值</h2><p>Linux 用户态程序用文件描述符（fd）标识已打开的文件、管道或套接字。比如 <code>open()</code> 返回一个 fd，之后的 <code>read()</code>、<code>write()</code> 和 <code>close()</code> 就用这个 fd 找到同一个对象。程序启动时通常已有三个描述符：<code>0</code> 是标准输入，<code>1</code> 是标准输出，<code>2</code> 是标准错误。成功取得的 fd 可以是 <code>0</code>，所以检查失败要用 <code>fd &lt; 0</code>。</p>
+<table>
 <thead>
 <tr>
-<th>我要做什么</th>
-<th>从哪里开始</th>
+<th>API 或 API 族</th>
+<th>成功</th>
+<th>结束或失败怎么判断</th>
 </tr>
 </thead>
 <tbody><tr>
-<td>写 TCP 服务端和客户端</td>
-<td>服务端 <code>socket</code> → <code>bind</code> → <code>listen</code> → <code>accept</code>；客户端 <code>socket</code> → <code>connect</code></td>
+<td><code>open()</code>、<code>socket()</code>、<code>accept()</code></td>
+<td>返回非负 fd</td>
+<td><code>-1</code> 表示失败，查看 <code>errno</code></td>
 </tr>
 <tr>
-<td>用 UDP 收发数据报</td>
-<td>接收端 <code>socket</code> → <code>bind</code> → <code>recvfrom</code>；发送端 <code>socket</code> → <code>sendto</code></td>
+<td><code>read()</code>、<code>write()</code></td>
+<td>返回实际读写的字节数，类型是 <code>ssize_t</code></td>
+<td>对普通文件请求读取大于 0 字节时，<code>read()</code> 返回 <code>0</code> 表示 EOF。返回 <code>-1</code> 时查看 <code>errno</code></td>
 </tr>
 <tr>
-<td>一个线程处理多个连接</td>
-<td><code>select</code> &#x2F; <code>poll</code> → 根据就绪项操作，或 <code>epoll_create1</code> → <code>epoll_ctl</code> → <code>epoll_wait</code></td>
+<td><code>close()</code>、<code>bind()</code>、<code>listen()</code></td>
+<td>返回 <code>0</code></td>
+<td><code>-1</code> 表示失败，查看 <code>errno</code></td>
 </tr>
 <tr>
-<td>复制文件、读文本或枚举目录</td>
-<td><code>open</code> → <code>read</code> &#x2F; <code>write</code>；<code>fopen</code> → <code>fgets</code>；<code>opendir</code> → <code>readdir</code></td>
+<td><code>fopen()</code>、<code>opendir()</code></td>
+<td>返回各自的指针</td>
+<td>返回 <code>NULL</code> 表示打开失败</td>
 </tr>
 <tr>
-<td>启动另一个程序</td>
-<td><code>fork</code> → 子进程 <code>execvp</code>，父进程 <code>waitpid</code></td>
+<td><code>mmap()</code></td>
+<td>返回映射地址</td>
+<td>失败返回 <code>MAP_FAILED</code></td>
 </tr>
 <tr>
-<td>用管道、共享内存或消息队列传数据</td>
-<td><code>pipe</code> → <code>fork</code>；<code>shm_open</code> → <code>mmap</code>；<code>msgget</code> → <code>msgsnd</code> &#x2F; <code>msgrcv</code></td>
-</tr>
-<tr>
-<td>响应 Ctrl+C，退出前做清理</td>
-<td><code>sigaction</code> → 主流程处理退出</td>
-</tr>
-<tr>
-<td>启动线程或写生产者与消费者</td>
-<td><code>pthread_create</code> → <code>pthread_join</code>；mutex + cond 或 <code>sem_wait</code> &#x2F; <code>sem_post</code></td>
+<td><code>pthread_create()</code>、<code>pthread_join()</code></td>
+<td>返回 <code>0</code></td>
+<td>失败时直接返回错误编号，用 <code>strerror(rc)</code> 查询</td>
 </tr>
 </tbody></table>
-<h2 id="1-TCP-服务端和客户端"><a href="#1-TCP-服务端和客户端" class="headerlink" title="1. TCP 服务端和客户端"></a>1. TCP 服务端和客户端</h2><p>这里以阻塞式 IPv4 回显为例。服务端先监听，客户端发一条以换行结束的消息，服务端读到完整一条后原样发回。</p>
+<p>先用 <code>open()</code> → <code>read()</code> → <code>close()</code> 读一次普通文件。这个程序最多读取 64 字节并打印本次读到的大小。试一个空文件、一个超过 64 字节的文件和一个不存在的路径，观察三次结果。</p>
+<figure class="highlight c"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br><span class="line">32</span><br><span class="line">33</span><br><span class="line">34</span><br><span class="line">35</span><br><span class="line">36</span><br><span class="line">37</span><br><span class="line">38</span><br><span class="line">39</span><br><span class="line">40</span><br></pre></td><td class="code"><pre><span class="line"><span class="meta">#<span class="keyword">include</span> <span class="string">&lt;errno.h&gt;</span></span></span><br><span class="line"><span class="meta">#<span class="keyword">include</span> <span class="string">&lt;fcntl.h&gt;</span></span></span><br><span class="line"><span class="meta">#<span class="keyword">include</span> <span class="string">&lt;stdio.h&gt;</span></span></span><br><span class="line"><span class="meta">#<span class="keyword">include</span> <span class="string">&lt;unistd.h&gt;</span></span></span><br><span class="line"></span><br><span class="line"><span class="type">int</span> <span class="title function_">main</span><span class="params">(<span class="type">int</span> argc, <span class="type">char</span> *argv[])</span></span><br><span class="line">&#123;</span><br><span class="line">    <span class="keyword">if</span> (argc != <span class="number">2</span>) &#123;</span><br><span class="line">        <span class="built_in">fprintf</span>(<span class="built_in">stderr</span>, <span class="string">&quot;Usage: %s FILE\n&quot;</span>, argv[<span class="number">0</span>]);</span><br><span class="line">        <span class="keyword">return</span> <span class="number">1</span>;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    <span class="type">int</span> fd = open(argv[<span class="number">1</span>], O_RDONLY);</span><br><span class="line">    <span class="keyword">if</span> (fd &lt; <span class="number">0</span>) &#123;</span><br><span class="line">        perror(<span class="string">&quot;open&quot;</span>);</span><br><span class="line">        <span class="keyword">return</span> <span class="number">1</span>;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    <span class="type">char</span> buf[<span class="number">64</span>];</span><br><span class="line">    <span class="type">ssize_t</span> nread;</span><br><span class="line">    <span class="keyword">do</span> &#123;</span><br><span class="line">        nread = read(fd, buf, <span class="keyword">sizeof</span> buf);</span><br><span class="line">    &#125; <span class="keyword">while</span> (nread &lt; <span class="number">0</span> &amp;&amp; errno == EINTR);</span><br><span class="line"></span><br><span class="line">    <span class="keyword">if</span> (nread &lt; <span class="number">0</span>) &#123;</span><br><span class="line">        perror(<span class="string">&quot;read&quot;</span>);</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    <span class="keyword">if</span> (close(fd) &lt; <span class="number">0</span>) &#123;</span><br><span class="line">        perror(<span class="string">&quot;close&quot;</span>);</span><br><span class="line">        <span class="keyword">return</span> <span class="number">1</span>;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    <span class="keyword">if</span> (nread &lt; <span class="number">0</span>) &#123;</span><br><span class="line">        <span class="keyword">return</span> <span class="number">1</span>;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    <span class="built_in">printf</span>(<span class="string">&quot;read %zd bytes\n&quot;</span>, nread);</span><br><span class="line">    <span class="keyword">return</span> <span class="number">0</span>;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<p>在 Linux 上用 <code>cc -Wall -Wextra read_once.c -o read_once</code> 编译，再用 <code>./read_once 文件路径</code> 运行。下一节把一次读取变成循环，并处理一次 <code>write()</code> 没写完整块数据的情况。 <a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man2/open.2.html">open(2)</a> · <a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man2/read.2.html">read(2)</a></p>
+<h2 id="2-文件、目录与内存映射"><a href="#2-文件、目录与内存映射" class="headerlink" title="2. 文件、目录与内存映射"></a>2. 文件、目录与内存映射</h2><h3 id="复制普通文件的调用流程"><a href="#复制普通文件的调用流程" class="headerlink" title="复制普通文件的调用流程"></a>复制普通文件的调用流程</h3><ol>
+<li><code>open(src, O_RDONLY)</code> 得到 <code>src_fd</code>，再打开目标文件得到 <code>dst_fd</code>。如果允许覆盖已有目标，可以先打开目标而不带 <code>O_TRUNC</code>，用 <code>fstat()</code> 比较两端的 <code>st_dev</code> 和 <code>st_ino</code>，确认是两个文件后再用 <code>ftruncate(dst_fd, 0)</code> 清空目标。</li>
+<li><code>read(src_fd, buf, sizeof buf)</code> 读取一块数据。返回 <code>0</code> 时结束，返回正数 <code>nread</code> 时进入写入步骤。</li>
+<li>从 <code>buf</code> 开始用 <code>write(dst_fd, ...)</code> 写入。短写时按返回值向后移动缓冲区位置，写满这 <code>nread</code> 个字节后再读下一块。</li>
+<li>复制结束或遇到无法恢复的错误时，关闭已打开的描述符。目标文件的 <code>close()</code> 返回值也需要检查。</li>
+</ol>
+<h3 id="文件与目录-API-速查"><a href="#文件与目录-API-速查" class="headerlink" title="文件与目录 API 速查"></a>文件与目录 API 速查</h3><table>
+<thead>
+<tr>
+<th>任务</th>
+<th>调用顺序</th>
+<th>要查的返回值和参数</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>复制普通文件</td>
+<td><code>open</code> 源文件 → <code>open</code> 目标文件 → 循环 <code>read</code> → 每块循环 <code>write</code> → <code>close</code> 两个 fd</td>
+<td>源文件用 <code>O_RDONLY</code>，目标通常用 <code>O_WRONLY</code> 和 <code>O_CREAT</code>。传 <code>O_CREAT</code> 时还要传权限，例如 <code>0666</code>，实际权限受 <code>umask</code> 等影响。确定目标可覆盖且与源不同后再清空。</td>
+</tr>
+<tr>
+<td>查询属性或调整位置</td>
+<td><code>stat(path, &amp;st)</code> 或 <code>open</code> → <code>fstat(fd, &amp;st)</code> → <code>lseek</code> → <code>read</code> &#x2F; <code>write</code> → <code>close</code></td>
+<td><code>stat()</code> 和 <code>fstat()</code> 成功返回 0，可查 st_size 等字段。<code>lseek()</code> 返回新偏移，失败返回 <code>(off_t)-1</code>；管道不能定位。</td>
+</tr>
+<tr>
+<td>按行读文本</td>
+<td><code>fopen(path, &quot;r&quot;)</code> → 循环 <code>fgets</code> → <code>fclose</code></td>
+<td><code>fopen()</code> 失败返回 <code>NULL</code>。<code>fgets()</code> 返回 <code>NULL</code> 时用 <code>feof()</code> 和 <code>ferror()</code> 区分结束和错误。行太长时，同一行需要多次读取。</td>
+</tr>
+<tr>
+<td>遍历目录</td>
+<td><code>opendir</code> → 循环 <code>readdir</code> → <code>closedir</code></td>
+<td><code>opendir()</code> 失败返回 <code>NULL</code>。调用 <code>readdir()</code> 前把 <code>errno</code> 置 0，返回 <code>NULL</code> 时检查 <code>errno</code> 区分读完和出错。需要长期保存 <code>d_name</code> 时及时复制。</td>
+</tr>
+<tr>
+<td>映射普通文件</td>
+<td><code>open</code> → <code>fstat</code> → <code>mmap</code> → 访问映射 → <code>munmap</code> → <code>close</code></td>
+<td>映射长度必须大于 0，失败返回 <code>MAP_FAILED</code>。用 <code>MAP_SHARED</code> 修改文件时，映射需要 <code>PROT_WRITE</code> 且 fd 要以可读写方式打开；需要等待映射修改同步时查 <code>msync(MS_SYNC)</code>。</td>
+</tr>
+</tbody></table>
+<p><code>read()</code> 和 <code>write()</code> 使用 <code>ssize_t</code> 接收返回值。以普通文件复制为例，<code>read()</code> 的长度参数大于 0 时，返回 0 表示 <code>EOF</code>；返回正数时只写本轮实际读到的字节数。<code>write()</code> 短写后继续写剩余部分。若返回 -1 且 <code>errno</code> 为 <code>EINTR</code>，可按原位置重试本次读写。<code>open()</code> 在 <code>&lt;fcntl.h&gt;</code>，<code>read()</code>、<code>write()</code>、<code>lseek()</code> 和 <code>close()</code> 在 <code>&lt;unistd.h&gt;</code>，<code>stat()</code> 在 <code>&lt;sys/stat.h&gt;</code>，目录 API 在 <code>&lt;dirent.h&gt;</code>，<code>mmap()</code> 在 <code>&lt;sys/mman.h&gt;</code>。 <a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man2/open.2.html">open(2)</a> · <a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man2/read.2.html">read(2)</a> · <a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man2/mmap.2.html">mmap(2)</a></p>
+<h2 id="3-进程、信号与-IPC"><a href="#3-进程、信号与-IPC" class="headerlink" title="3. 进程、信号与 IPC"></a>3. 进程、信号与 IPC</h2><p>在文件读写中，fd 只由一个进程持有。调用 <code>fork()</code> 后，子进程也会继承父进程打开的 fd。先用 <code>fork()</code> 和 <code>waitpid()</code> 跑通父子进程，再用继承的描述符接通管道。</p>
+<h3 id="启动外部程序"><a href="#启动外部程序" class="headerlink" title="启动外部程序"></a>启动外部程序</h3><figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">父进程  fork → 得到子进程 PID → waitpid(pid, &amp;status, 0) → 读取退出状态</span><br><span class="line">子进程  fork 返回 0 → execvp(argv[0], argv) → 失败时 _exit(127)</span><br></pre></td></tr></table></figure>
+
+<p><code>fork()</code> 失败返回 -1，此时没有子进程要等待。<code>execvp()</code> 成功时用新程序替换当前进程映像，只有失败才返回 -1。argv 必须以 <code>NULL</code> 结束。<code>waitpid()</code> 成功返回被等待的 PID，使用 <code>WNOHANG</code> 时返回 0 表示暂时没有可报告的状态，失败返回 -1。读取退出码前先判断 <code>WIFEXITED(status)</code>，若是信号终止则用 <code>WIFSIGNALED(status)</code> 和 <code>WTERMSIG(status)</code>。<code>fork()</code> 和 <code>execvp()</code> 在 <code>&lt;unistd.h&gt;</code>，<code>waitpid()</code> 在 <code>&lt;sys/wait.h&gt;</code>。 <a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man2/fork.2.html">fork(2)</a> · <a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man2/waitpid.2.html">waitpid(2)</a></p>
+<h3 id="用管道重定向两条命令"><a href="#用管道重定向两条命令" class="headerlink" title="用管道重定向两条命令"></a>用管道重定向两条命令</h3><p>以 <code>ls | wc -l</code> 为例。父进程先调用 <code>pipe(pipefd)</code>，成功返回 0，<code>pipefd[0]</code> 是读端，<code>pipefd[1]</code> 是写端。然后启动两个子进程：</p>
+<ol>
+<li>ls 子进程把写端用 <code>dup2(pipefd[1], STDOUT_FILENO)</code> 接到标准输出，关闭原本的管道描述符，然后 <code>execvp()</code>。</li>
+<li>wc 子进程把读端用 <code>dup2(pipefd[0], STDIN_FILENO)</code> 接到标准输入，关闭原本的管道描述符，然后 <code>execvp()</code>。</li>
+<li>父进程关闭自己持有的两端，再分别 <code>waitpid()</code>。所有写端副本关闭、管道内的数据读完后，wc 才读到 <code>EOF</code>。</li>
+</ol>
+<p><code>dup2()</code> 成功返回目标 fd，失败返回 -1。重定向后关闭原描述符时，如果原 fd 与目标 fd 相同，要保留这个 fd。需要让独立进程通过路径打开管道时，可以用 <code>mkfifo()</code> 创建命名管道，双方再各自 <code>open()</code> 读端或写端，结束后按约定 <code>unlink()</code>。 <a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man7/pipe.7.html">pipe(7)</a> · <a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man2/dup.2.html">dup(2)</a></p>
+<h3 id="接收退出信号"><a href="#接收退出信号" class="headerlink" title="接收退出信号"></a>接收退出信号</h3><p><code>sigemptyset(&amp;sa.sa_mask)</code> → 配置 <code>sa_handler</code> 与 <code>sa_flags</code> → <code>sigaction(SIGINT, &amp;sa, NULL)</code> → 主循环检查退出标志 → 清理资源。需要处理 <code>SIGTERM</code> 时，再为它调用一次 <code>sigaction()</code>。给其他进程发信号用 <code>kill(pid, sig)</code>；<code>sigaction()</code> 和 <code>kill()</code> 成功返回 0，失败 -1。</p>
+<p>处理函数可以只设置 <code>volatile sig_atomic_t</code> 标志，关闭文件、打印日志等操作放回主流程。<code>printf()</code>、<code>malloc()</code> 等函数不能在信号处理函数里调用。若主循环可能长期阻塞，需要一并处理唤醒，例如使用 <code>pselect()</code> 协调信号掩码和 I&#x2F;O 等待。头文件为 <code>&lt;signal.h&gt;</code>。 <a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man2/sigaction.2.html">sigaction(2)</a> · <a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man7/signal-safety.7.html">signal-safety(7)</a></p>
+<h3 id="共享内存与消息队列"><a href="#共享内存与消息队列" class="headerlink" title="共享内存与消息队列"></a>共享内存与消息队列</h3><table>
+<thead>
+<tr>
+<th>任务</th>
+<th>调用顺序</th>
+<th>清理及易错点</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>POSIX 共享内存</td>
+<td>创建方 <code>shm_open(name, O_CREAT | O_EXCL | O_RDWR, 0600)</code> → <code>ftruncate</code> 设大小 → <code>mmap(MAP_SHARED)</code> → 初始化并通知。使用方收到就绪通知 → 用同一名称 <code>shm_open</code> → <code>mmap</code></td>
+<td><code>shm_open()</code> 返回 fd 或 -1，<code>mmap()</code> 失败返回 <code>MAP_FAILED</code>。双方各自 <code>munmap()</code>、<code>close()</code>。按约定由一方 <code>shm_unlink()</code>。共享数据用进程共享锁或信号量同步。</td>
+</tr>
+<tr>
+<td>System V 共享内存</td>
+<td>双方用同一 key 调用 <code>shmget</code> → <code>shmat</code> → 读写共享区 → <code>shmdt</code></td>
+<td><code>shmget()</code> 返回共享内存 ID 或 -1，<code>shmat()</code> 失败返回 <code>(void *)-1</code>。由负责清理的一方调用 <code>shmctl(id, IPC_RMID, NULL)</code>。</td>
+</tr>
+<tr>
+<td>System V 消息队列</td>
+<td><code>msgget</code> 创建或打开 → 发送方 <code>msgsnd</code> → 接收方 <code>msgrcv</code></td>
+<td>消息结构第一个字段为 long <code>mtype</code>，发送时必须大于 0。<code>msgsz</code> 只计算消息正文，不包含 <code>mtype</code>。<code>msgsnd()</code> 成功返回 0，<code>msgrcv()</code> 成功返回正文长度。清理用 <code>msgctl(id, IPC_RMID, NULL)</code>。</td>
+</tr>
+</tbody></table>
+<p>POSIX 共享内存使用 <code>&lt;sys/mman.h&gt;</code>，System V 两类接口分别使用 <code>&lt;sys/shm.h&gt;</code> 和 <code>&lt;sys/msg.h&gt;</code>。 <a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man3/shm_open.3.html">shm_open(3)</a> · <a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man2/shmop.2.html">shmop(2)</a> · <a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man2/msgop.2.html">msgop(2)</a></p>
+<h2 id="4-POSIX-线程与同步"><a href="#4-POSIX-线程与同步" class="headerlink" title="4. POSIX 线程与同步"></a>4. POSIX 线程与同步</h2><h3 id="创建和回收一个线程"><a href="#创建和回收一个线程" class="headerlink" title="创建和回收一个线程"></a>创建和回收一个线程</h3><ol>
+<li>调用线程先准备入口函数和参数，再用 <code>pthread_create(&amp;tid, NULL, entry, arg)</code> 启动线程。返回 <code>0</code> 后，<code>tid</code> 可用来等待该线程。</li>
+<li>工作线程执行 <code>entry(arg)</code>，通过 <code>return</code> 或 <code>pthread_exit()</code> 结束。传给线程的参数以及它返回的指针，都要在使用时仍然有效。</li>
+<li>调用线程用 <code>pthread_join(tid, &amp;result)</code> 等待并回收。只关心线程是否结束时，可以把第二个参数传 <code>NULL</code>。</li>
+</ol>
+<p>线程共享同一进程的内存。单线程启动与回收跑通后，可以练习两个线程共同操作一个队列，观察互斥锁和条件变量分别负责什么。</p>
+<h3 id="生产者与消费者的调用流程"><a href="#生产者与消费者的调用流程" class="headerlink" title="生产者与消费者的调用流程"></a>生产者与消费者的调用流程</h3><ol>
+<li><strong>主线程准备队列。</strong> 调用 <code>pthread_mutex_init()</code> 和 <code>pthread_cond_init()</code>，再用 <code>pthread_create()</code> 启动生产者和消费者。</li>
+<li><strong>消费者等待。</strong> 用 <code>pthread_mutex_lock()</code> 加锁，队列为空且生产未结束时，在 <code>while</code> 中调用 <code>pthread_cond_wait()</code>。等待期间锁会释放，返回时已经重新持锁。</li>
+<li><strong>生产者放入任务。</strong> 用同一把锁保护入队，调用 <code>pthread_cond_signal()</code> 唤醒等待者，再 <code>pthread_mutex_unlock()</code>。</li>
+<li><strong>消费者取出任务。</strong> 醒来后再次检查队列，在锁内取出任务，再解锁处理。生产结束时，生产者持锁设置结束标志并调用 <code>pthread_cond_broadcast()</code>，消费者在队列为空且生产结束时退出。</li>
+<li><strong>主线程回收。</strong> 用 <code>pthread_join()</code> 等待生产者和消费者结束，再调用 <code>pthread_cond_destroy()</code> 和 <code>pthread_mutex_destroy()</code>。</li>
+</ol>
+<h3 id="线程-API-速查"><a href="#线程-API-速查" class="headerlink" title="线程 API 速查"></a>线程 API 速查</h3><table>
+<thead>
+<tr>
+<th>任务</th>
+<th>调用顺序</th>
+<th>查询要点</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>创建和回收线程</td>
+<td>准备参数 → <code>pthread_create(&amp;tid, NULL, entry, arg)</code> → <code>pthread_join(tid, &amp;result)</code></td>
+<td>入口类型为 void *entry(void *)。arg 指向的对象在线程使用期间必须有效。若选择 <code>pthread_detach()</code>，该线程退出后自动回收线程资源，也不能再 join。</td>
+</tr>
+<tr>
+<td>保护共享数据</td>
+<td><code>pthread_mutex_init</code> → <code>pthread_mutex_lock</code> → 读写共享状态 → <code>pthread_mutex_unlock</code> → <code>pthread_mutex_destroy</code></td>
+<td>对同一共享状态的读写应使用同一把锁。在线程全部停止使用锁后再销毁。</td>
+</tr>
+<tr>
+<td>等条件成立</td>
+<td><code>pthread_cond_init</code> → 加锁 → while 条件不成立就 <code>pthread_cond_wait</code> → 处理共享数据 → 解锁 → 使用完毕后销毁条件变量</td>
+<td><code>pthread_cond_wait(&amp;cond, &amp;mutex)</code> 在进入等待时释放锁，返回前重新加锁。通知方持锁修改状态，再调用 <code>pthread_cond_signal()</code> 或 <code>pthread_cond_broadcast()</code>。醒来后在锁内重新检查条件。</td>
+</tr>
+<tr>
+<td>等待任务或限制可用资源数</td>
+<td><code>sem_init</code> → <code>sem_wait</code> &#x2F; <code>sem_post</code> → <code>sem_destroy</code></td>
+<td>线程间使用 <code>sem_init(&amp;sem, 0, 初始值)</code>。<code>sem_wait()</code> 成功返回 0，失败返回 -1，遇到 <code>EINTR</code> 可重试。跨进程使用未命名信号量时，对象必须放在共享内存中，<code>pshared</code> 传非 0。</td>
+</tr>
+</tbody></table>
+<p>编译和链接 pthread 代码用 <code>gcc -Wall -Wextra -pthread demo.c -o demo</code>。pthread 接口使用 <code>&lt;pthread.h&gt;</code>，sem 接口使用 <code>&lt;semaphore.h&gt;</code>。 <a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man3/pthread_create.3.html">pthread_create(3)</a> · <a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man3/pthread_cond_wait.3p.html">pthread_cond_wait(3p)</a> · <a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man3/sem_wait.3.html">sem_wait(3)</a></p>
+<h2 id="5-TCP-服务端和客户端"><a href="#5-TCP-服务端和客户端" class="headerlink" title="5. TCP 服务端和客户端"></a>5. TCP 服务端和客户端</h2><p>前面用文件和管道的 fd 读写，本节用套接字的 fd 收发。TCP 先建立连接，再对连接进行读写。</p>
+<p>这里以阻塞式 IPv4 回显为例。服务端先监听，客户端发一条以换行结束的消息，服务端读到完整一条后原样发回。</p>
 <h3 id="TCP-调用流程"><a href="#TCP-调用流程" class="headerlink" title="TCP 调用流程"></a>TCP 调用流程</h3><ol>
 <li><strong>服务端创建套接字。</strong> 调用 <code>socket(AF_INET, SOCK_STREAM, 0)</code>，保存返回值为 <code>listen_fd</code>。</li>
 <li><strong>服务端绑定并监听。</strong> 调用 <code>bind(listen_fd, ...)</code> 绑定本机 IP 和端口，再调用 <code>listen(listen_fd, backlog)</code> 开始监听。两次调用成功都返回 <code>0</code>。</li>
@@ -255,7 +392,7 @@
 <p>地址和端口分别填写在 <code>struct sockaddr_in</code> 的 sin_addr 和 sin_port。端口用 <code>htons(port)</code> 转为网络字节序，IP 字符串用 <code>inet_pton(AF_INET, ip, &amp;addr.sin_addr)</code> 转换，返回 1 才表示转换成功。服务端绑定所有本机 IPv4 接口时，用 <code>htonl(INADDR_ANY)</code> 填 sin_addr.s_addr。传给 <code>bind()</code> 或 <code>connect()</code> 时用 <code>(const struct sockaddr *)&amp;addr</code> 和 sizeof addr。网络相关头文件为 <code>&lt;sys/socket.h&gt;</code>、<code>&lt;netinet/in.h&gt;</code>、<code>&lt;arpa/inet.h&gt;</code>，<code>close()</code> 在 <code>&lt;unistd.h&gt;</code>。</p>
 <p><strong>收发循环。</strong> <code>send()</code> 返回的字节数小于 len 时，从 buf + 已发送字节数继续发。<code>recv()</code> 可能只读到半条消息，也可能一次读到两条。按换行分帧时，每次把收到的字节追加到缓冲区，提取所有完整行，留下未完整的一段等下次读取。<code>recv()</code> 也不会自动补字符串结尾的 <code>\0</code>。</p>
 <p><strong>双端都在等。</strong> 回显协议约定客户端先发、服务端先收。如果服务端改成读到 <code>EOF</code> 才回复，客户端应先 <code>send()</code> 完全部请求，再 <code>shutdown(client_fd, SHUT_WR)</code>，然后继续 <code>recv()</code> 等回复。双方都只等对方发送或关闭时，阻塞式程序会停在那里。 <a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man2/socket.2.html">socket(2)</a> · <a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man7/tcp.7.html">tcp(7)</a></p>
-<h2 id="2-UDP-数据报"><a href="#2-UDP-数据报" class="headerlink" title="2. UDP 数据报"></a>2. UDP 数据报</h2><h3 id="UDP-调用流程"><a href="#UDP-调用流程" class="headerlink" title="UDP 调用流程"></a>UDP 调用流程</h3><ol>
+<h2 id="6-UDP-数据报"><a href="#6-UDP-数据报" class="headerlink" title="6. UDP 数据报"></a>6. UDP 数据报</h2><h3 id="UDP-调用流程"><a href="#UDP-调用流程" class="headerlink" title="UDP 调用流程"></a>UDP 调用流程</h3><ol>
 <li><strong>接收端准备地址。</strong> 调用 <code>socket(AF_INET, SOCK_DGRAM, 0)</code> 得到 <code>recv_fd</code>，再用 <code>bind(recv_fd, ...)</code> 绑定本机 IP 和端口。</li>
 <li><strong>接收端等待数据。</strong> 调用 <code>recvfrom(recv_fd, ...)</code>，可以同时取出发送方地址。</li>
 <li><strong>发送端发数据。</strong> 调用 <code>socket(AF_INET, SOCK_DGRAM, 0)</code> 得到 <code>send_fd</code>，用 <code>sendto(send_fd, ...)</code> 发给接收端的 IP 和端口。发送端有固定源地址或端口要求时，可在发送前显式 <code>bind()</code>。</li>
@@ -278,7 +415,7 @@
 </tr>
 </tbody></table>
 <p>UDP 保留数据报边界。接收缓冲区装不下时，本次数据报多余的内容会被丢弃。每次接收前把 <code>addrlen</code> 设为地址缓冲区大小。 <a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man7/udp.7.html">udp(7)</a></p>
-<h2 id="3-I-O-多路复用"><a href="#3-I-O-多路复用" class="headerlink" title="3. I&#x2F;O 多路复用"></a>3. I&#x2F;O 多路复用</h2><p>就绪事件表示可以尝试一次 I&#x2F;O。真正的数据量、断开状态和错误仍以 <code>accept()</code>、<code>recv()</code> 或 <code>send()</code> 的返回值为准。</p>
+<h2 id="7-I-O-多路复用"><a href="#7-I-O-多路复用" class="headerlink" title="7. I&#x2F;O 多路复用"></a>7. I&#x2F;O 多路复用</h2><p>先跑通阻塞式 TCP 回显，再尝试在一个线程里同时等待监听 fd 和多个连接 fd。就绪事件表示可以尝试一次 I&#x2F;O。真正的数据量、断开状态和错误仍以 <code>accept()</code>、<code>recv()</code> 或 <code>send()</code> 的返回值为准。</p>
 <table>
 <thead>
 <tr>
@@ -311,124 +448,9 @@
 <li>连接处理结束时移除关注项并关闭 <code>conn_fd</code>。停止服务时关闭仍持有的连接 fd、<code>listen_fd</code> 和 <code>epfd</code>。</li>
 </ol>
 <p>刚开始可以用默认的水平触发。打开 <code>EPOLLET</code> 后，把监听 fd 和连接 fd 设为非阻塞。监听事件中循环 <code>accept()</code>，连接读事件中循环 <code>recv()</code>，直到 <code>EAGAIN</code> 或 <code>EWOULDBLOCK</code>；也要分别处理 <code>EOF</code> 和其他错误。Linux 上可用 <code>accept4(..., SOCK_NONBLOCK | SOCK_CLOEXEC)</code> 设置新连接的标志。 <a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man2/select.2.html">select(2)</a> · <a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man2/poll.2.html">poll(2)</a> · <a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man7/epoll.7.html">epoll(7)</a></p>
-<h2 id="4-文件、目录与内存映射"><a href="#4-文件、目录与内存映射" class="headerlink" title="4. 文件、目录与内存映射"></a>4. 文件、目录与内存映射</h2><h3 id="复制普通文件的调用流程"><a href="#复制普通文件的调用流程" class="headerlink" title="复制普通文件的调用流程"></a>复制普通文件的调用流程</h3><ol>
-<li><code>open(src, O_RDONLY)</code> 得到 <code>src_fd</code>，再打开目标文件得到 <code>dst_fd</code>。如果允许覆盖已有目标，可以先打开目标而不带 <code>O_TRUNC</code>，用 <code>fstat()</code> 比较两端的 <code>st_dev</code> 和 <code>st_ino</code>，确认是两个文件后再用 <code>ftruncate(dst_fd, 0)</code> 清空目标。</li>
-<li><code>read(src_fd, buf, sizeof buf)</code> 读取一块数据。返回 <code>0</code> 时结束，返回正数 <code>nread</code> 时进入写入步骤。</li>
-<li>从 <code>buf</code> 开始用 <code>write(dst_fd, ...)</code> 写入。短写时按返回值向后移动缓冲区位置，写满这 <code>nread</code> 个字节后再读下一块。</li>
-<li>复制结束或遇到无法恢复的错误时，关闭已打开的描述符。目标文件的 <code>close()</code> 返回值也需要检查。</li>
-</ol>
-<h3 id="文件与目录-API-速查"><a href="#文件与目录-API-速查" class="headerlink" title="文件与目录 API 速查"></a>文件与目录 API 速查</h3><table>
-<thead>
-<tr>
-<th>任务</th>
-<th>调用顺序</th>
-<th>要查的返回值和参数</th>
-</tr>
-</thead>
-<tbody><tr>
-<td>复制普通文件</td>
-<td><code>open</code> 源文件 → <code>open</code> 目标文件 → 循环 <code>read</code> → 每块循环 <code>write</code> → <code>close</code> 两个 fd</td>
-<td><code>open()</code> 返回非负 fd。目标常用 <code>O_WRONLY</code>、<code>O_CREAT</code>、<code>O_TRUNC</code>，需要传 mode，例如 0666，实际权限受 <code>umask</code> 等影响。<code>O_TRUNC</code> 会清空已有文件，复制时要避免源和目标指向同一文件。</td>
-</tr>
-<tr>
-<td>查询属性或调整位置</td>
-<td><code>stat(path, &amp;st)</code> 或 <code>open</code> → <code>fstat(fd, &amp;st)</code> → <code>lseek</code> → <code>read</code> &#x2F; <code>write</code> → <code>close</code></td>
-<td><code>stat()</code> 和 <code>fstat()</code> 成功返回 0，可查 st_size 等字段。<code>lseek()</code> 返回新偏移，失败返回 <code>(off_t)-1</code>；管道不能定位。</td>
-</tr>
-<tr>
-<td>按行读文本</td>
-<td><code>fopen(path, &quot;r&quot;)</code> → 循环 <code>fgets</code> → <code>fclose</code></td>
-<td><code>fopen()</code> 失败返回 <code>NULL</code>。<code>fgets()</code> 返回 <code>NULL</code> 时用 <code>feof()</code> 和 <code>ferror()</code> 区分结束和错误。行太长时，同一行需要多次读取。</td>
-</tr>
-<tr>
-<td>遍历目录</td>
-<td><code>opendir</code> → 循环 <code>readdir</code> → <code>closedir</code></td>
-<td><code>opendir()</code> 失败返回 <code>NULL</code>。调用 <code>readdir()</code> 前把 <code>errno</code> 置 0，返回 <code>NULL</code> 时检查 <code>errno</code> 区分读完和出错。需要长期保存 <code>d_name</code> 时及时复制。</td>
-</tr>
-<tr>
-<td>映射普通文件</td>
-<td><code>open</code> → <code>fstat</code> → <code>mmap</code> → 访问映射 → <code>munmap</code> → <code>close</code></td>
-<td>映射长度必须大于 0，失败返回 <code>MAP_FAILED</code>。用 <code>MAP_SHARED</code> 修改文件时，映射需要 <code>PROT_WRITE</code> 且 fd 要以可读写方式打开；需要等待映射修改同步时查 <code>msync(MS_SYNC)</code>。</td>
-</tr>
-</tbody></table>
-<p><code>read()</code> 和 <code>write()</code> 使用 <code>ssize_t</code> 接收返回值。以普通文件复制为例，<code>read()</code> 的长度参数大于 0 时，返回 0 表示 <code>EOF</code>；返回正数时只写本轮实际读到的字节数。<code>write()</code> 短写后继续写剩余部分。若返回 -1 且 <code>errno</code> 为 <code>EINTR</code>，可按原位置重试本次读写。<code>open()</code> 在 <code>&lt;fcntl.h&gt;</code>，<code>read()</code>、<code>write()</code>、<code>lseek()</code> 和 <code>close()</code> 在 <code>&lt;unistd.h&gt;</code>，<code>stat()</code> 在 <code>&lt;sys/stat.h&gt;</code>，目录 API 在 <code>&lt;dirent.h&gt;</code>，<code>mmap()</code> 在 <code>&lt;sys/mman.h&gt;</code>。 <a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man2/open.2.html">open(2)</a> · <a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man2/read.2.html">read(2)</a> · <a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man2/mmap.2.html">mmap(2)</a></p>
-<h2 id="5-进程、信号与-IPC"><a href="#5-进程、信号与-IPC" class="headerlink" title="5. 进程、信号与 IPC"></a>5. 进程、信号与 IPC</h2><h3 id="启动外部程序"><a href="#启动外部程序" class="headerlink" title="启动外部程序"></a>启动外部程序</h3><figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">父进程  fork → 得到子进程 PID → waitpid(pid, &amp;status, 0) → 读取退出状态</span><br><span class="line">子进程  fork 返回 0 → execvp(argv[0], argv) → 失败时 _exit(127)</span><br></pre></td></tr></table></figure>
-
-<p><code>fork()</code> 失败返回 -1，此时没有子进程要等待。<code>execvp()</code> 成功时用新程序替换当前进程映像，只有失败才返回 -1。argv 必须以 <code>NULL</code> 结束。<code>waitpid()</code> 成功返回被等待的 PID，使用 <code>WNOHANG</code> 时返回 0 表示暂时没有可报告的状态，失败返回 -1。读取退出码前先判断 <code>WIFEXITED(status)</code>，若是信号终止则用 <code>WIFSIGNALED(status)</code> 和 <code>WTERMSIG(status)</code>。<code>fork()</code> 和 <code>execvp()</code> 在 <code>&lt;unistd.h&gt;</code>，<code>waitpid()</code> 在 <code>&lt;sys/wait.h&gt;</code>。 <a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man2/fork.2.html">fork(2)</a> · <a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man2/waitpid.2.html">waitpid(2)</a></p>
-<h3 id="用管道重定向两条命令"><a href="#用管道重定向两条命令" class="headerlink" title="用管道重定向两条命令"></a>用管道重定向两条命令</h3><p>以 <code>ls | wc -l</code> 为例。父进程先调用 <code>pipe(pipefd)</code>，成功返回 0，<code>pipefd[0]</code> 是读端，<code>pipefd[1]</code> 是写端。然后启动两个子进程：</p>
-<ol>
-<li>ls 子进程把写端用 <code>dup2(pipefd[1], STDOUT_FILENO)</code> 接到标准输出，关闭原本的管道描述符，然后 <code>execvp()</code>。</li>
-<li>wc 子进程把读端用 <code>dup2(pipefd[0], STDIN_FILENO)</code> 接到标准输入，关闭原本的管道描述符，然后 <code>execvp()</code>。</li>
-<li>父进程关闭自己持有的两端，再分别 <code>waitpid()</code>。所有写端副本关闭、管道内的数据读完后，wc 才读到 <code>EOF</code>。</li>
-</ol>
-<p><code>dup2()</code> 成功返回目标 fd，失败返回 -1。重定向后关闭原描述符时，如果原 fd 与目标 fd 相同，要保留这个 fd。需要让独立进程通过路径打开管道时，可以用 <code>mkfifo()</code> 创建命名管道，双方再各自 <code>open()</code> 读端或写端，结束后按约定 <code>unlink()</code>。 <a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man7/pipe.7.html">pipe(7)</a> · <a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man2/dup.2.html">dup(2)</a></p>
-<h3 id="接收退出信号"><a href="#接收退出信号" class="headerlink" title="接收退出信号"></a>接收退出信号</h3><p><code>sigemptyset(&amp;sa.sa_mask)</code> → 配置 <code>sa_handler</code> 与 <code>sa_flags</code> → <code>sigaction(SIGINT, &amp;sa, NULL)</code> → 主循环检查退出标志 → 清理资源。需要处理 <code>SIGTERM</code> 时，再为它调用一次 <code>sigaction()</code>。给其他进程发信号用 <code>kill(pid, sig)</code>；<code>sigaction()</code> 和 <code>kill()</code> 成功返回 0，失败 -1。</p>
-<p>处理函数可以只设置 <code>volatile sig_atomic_t</code> 标志，关闭文件、打印日志等操作放回主流程。<code>printf()</code>、<code>malloc()</code> 等函数不能在信号处理函数里调用。若主循环可能长期阻塞，需要一并处理唤醒，例如使用 <code>pselect()</code> 协调信号掩码和 I&#x2F;O 等待。头文件为 <code>&lt;signal.h&gt;</code>。 <a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man2/sigaction.2.html">sigaction(2)</a> · <a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man7/signal-safety.7.html">signal-safety(7)</a></p>
-<h3 id="共享内存与消息队列"><a href="#共享内存与消息队列" class="headerlink" title="共享内存与消息队列"></a>共享内存与消息队列</h3><table>
-<thead>
-<tr>
-<th>任务</th>
-<th>调用顺序</th>
-<th>清理及易错点</th>
-</tr>
-</thead>
-<tbody><tr>
-<td>POSIX 共享内存</td>
-<td>创建方 <code>shm_open(name, O_CREAT | O_EXCL | O_RDWR, 0600)</code> → <code>ftruncate</code> 设大小 → <code>mmap(MAP_SHARED)</code> → 初始化并通知。使用方收到就绪通知 → 用同一名称 <code>shm_open</code> → <code>mmap</code></td>
-<td><code>shm_open()</code> 返回 fd 或 -1，<code>mmap()</code> 失败返回 <code>MAP_FAILED</code>。双方各自 <code>munmap()</code>、<code>close()</code>。按约定由一方 <code>shm_unlink()</code>。共享数据用进程共享锁或信号量同步。</td>
-</tr>
-<tr>
-<td>System V 共享内存</td>
-<td>双方用同一 key 调用 <code>shmget</code> → <code>shmat</code> → 读写共享区 → <code>shmdt</code></td>
-<td><code>shmget()</code> 返回共享内存 ID 或 -1，<code>shmat()</code> 失败返回 <code>(void *)-1</code>。由负责清理的一方调用 <code>shmctl(id, IPC_RMID, NULL)</code>。</td>
-</tr>
-<tr>
-<td>System V 消息队列</td>
-<td><code>msgget</code> 创建或打开 → 发送方 <code>msgsnd</code> → 接收方 <code>msgrcv</code></td>
-<td>消息结构第一个字段为 long <code>mtype</code>，发送时必须大于 0。<code>msgsz</code> 只计算消息正文，不包含 <code>mtype</code>。<code>msgsnd()</code> 成功返回 0，<code>msgrcv()</code> 成功返回正文长度。清理用 <code>msgctl(id, IPC_RMID, NULL)</code>。</td>
-</tr>
-</tbody></table>
-<p>POSIX 共享内存使用 <code>&lt;sys/mman.h&gt;</code>，System V 两类接口分别使用 <code>&lt;sys/shm.h&gt;</code> 和 <code>&lt;sys/msg.h&gt;</code>。 <a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man3/shm_open.3.html">shm_open(3)</a> · <a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man2/shmop.2.html">shmop(2)</a> · <a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man2/msgop.2.html">msgop(2)</a></p>
-<h2 id="6-POSIX-线程与同步"><a href="#6-POSIX-线程与同步" class="headerlink" title="6. POSIX 线程与同步"></a>6. POSIX 线程与同步</h2><h3 id="生产者与消费者的调用流程"><a href="#生产者与消费者的调用流程" class="headerlink" title="生产者与消费者的调用流程"></a>生产者与消费者的调用流程</h3><ol>
-<li><strong>主线程准备队列。</strong> 调用 <code>pthread_mutex_init()</code> 和 <code>pthread_cond_init()</code>，再用 <code>pthread_create()</code> 启动生产者和消费者。</li>
-<li><strong>消费者等待。</strong> 用 <code>pthread_mutex_lock()</code> 加锁，队列为空且生产未结束时，在 <code>while</code> 中调用 <code>pthread_cond_wait()</code>。等待期间锁会释放，返回时已经重新持锁。</li>
-<li><strong>生产者放入任务。</strong> 用同一把锁保护入队，调用 <code>pthread_cond_signal()</code> 唤醒等待者，再 <code>pthread_mutex_unlock()</code>。</li>
-<li><strong>消费者取出任务。</strong> 醒来后再次检查队列，在锁内取出任务，再解锁处理。生产结束时，生产者持锁设置结束标志并调用 <code>pthread_cond_broadcast()</code>，消费者在队列为空且生产结束时退出。</li>
-<li><strong>主线程回收。</strong> 用 <code>pthread_join()</code> 等待生产者和消费者结束，再调用 <code>pthread_cond_destroy()</code> 和 <code>pthread_mutex_destroy()</code>。</li>
-</ol>
-<h3 id="线程-API-速查"><a href="#线程-API-速查" class="headerlink" title="线程 API 速查"></a>线程 API 速查</h3><table>
-<thead>
-<tr>
-<th>任务</th>
-<th>调用顺序</th>
-<th>查询要点</th>
-</tr>
-</thead>
-<tbody><tr>
-<td>创建和回收线程</td>
-<td>准备参数 → <code>pthread_create(&amp;tid, NULL, entry, arg)</code> → <code>pthread_join(tid, &amp;result)</code></td>
-<td>入口类型为 void *entry(void *)。arg 指向的对象在线程使用期间必须有效。若选择 <code>pthread_detach()</code>，该线程退出后自动回收线程资源，也不能再 join。</td>
-</tr>
-<tr>
-<td>保护共享数据</td>
-<td><code>pthread_mutex_init</code> → <code>pthread_mutex_lock</code> → 读写共享状态 → <code>pthread_mutex_unlock</code> → <code>pthread_mutex_destroy</code></td>
-<td>对同一共享状态的读写应使用同一把锁。在线程全部停止使用锁后再销毁。</td>
-</tr>
-<tr>
-<td>等条件成立</td>
-<td><code>pthread_cond_init</code> → 加锁 → while 条件不成立就 <code>pthread_cond_wait</code> → 处理共享数据 → 解锁 → 使用完毕后销毁条件变量</td>
-<td><code>pthread_cond_wait(&amp;cond, &amp;mutex)</code> 在进入等待时释放锁，返回前重新加锁。通知方持锁修改状态，再调用 <code>pthread_cond_signal()</code> 或 <code>pthread_cond_broadcast()</code>。醒来后在锁内重新检查条件。</td>
-</tr>
-<tr>
-<td>等待任务或限制可用资源数</td>
-<td><code>sem_init</code> → <code>sem_wait</code> &#x2F; <code>sem_post</code> → <code>sem_destroy</code></td>
-<td>线程间使用 <code>sem_init(&amp;sem, 0, 初始值)</code>。<code>sem_wait()</code> 成功返回 0，失败返回 -1，遇到 <code>EINTR</code> 可重试。跨进程使用未命名信号量时，对象必须放在共享内存中，<code>pshared</code> 传非 0。</td>
-</tr>
-</tbody></table>
-<p>编译和链接 pthread 代码用 <code>gcc -Wall -Wextra -pthread demo.c -o demo</code>。pthread 接口使用 <code>&lt;pthread.h&gt;</code>，sem 接口使用 <code>&lt;semaphore.h&gt;</code>。 <a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man3/pthread_create.3.html">pthread_create(3)</a> · <a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man3/pthread_cond_wait.3p.html">pthread_cond_wait(3p)</a> · <a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man3/sem_wait.3.html">sem_wait(3)</a></p>
-<h2 id="查手册和排查阻塞"><a href="#查手册和排查阻塞" class="headerlink" title="查手册和排查阻塞"></a>查手册和排查阻塞</h2><ul>
+<h2 id="8-查手册和排查阻塞"><a href="#8-查手册和排查阻塞" class="headerlink" title="8. 查手册和排查阻塞"></a>8. 查手册和排查阻塞</h2><ul>
 <li><code>man 2 accept</code>、<code>man 2 read</code>、<code>man 2 waitpid</code> 查系统调用的原型和错误码。<code>man 3 pthread_create</code>、<code>man 3 fgets</code> 查库函数。<code>man 7 tcp</code>、<code>man 7 epoll</code> 查接口配套机制。</li>
-<li>返回 -1 表示失败的接口，先检查返回值再读 <code>errno</code>。多数 pthread_* 接口失败时直接返回错误编号，用 <code>strerror(rc)</code> 读取错误描述。</li>
+<li>返回 -1 表示失败的接口，先检查返回值再读 <code>errno</code>。多数 <code>pthread_*</code> 接口失败时直接返回错误编号，用 <code>strerror(rc)</code> 读取错误描述。</li>
 <li>程序长时间没输出时，用 <code>strace -f -o trace.log ./demo</code> 查看各进程是否停在 <code>accept()</code>、<code>recv()</code> 或 <code>waitpid()</code>。TCP 实验可用 <code>ss -ltn</code> 检查本机监听地址和端口。</li>
 </ul>
 
@@ -506,6 +528,18 @@
 </section>
 
       
+<section class="widget-toc widget-item layout-margin content-padding--primary soft-size--large soft-style--box">
+  <div class="widget-title">
+    <svg class="icon icon-toc" viewBox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg">
+  <path d="M134.50666666 767.46666668H460.8c27.73333333 0 50.24000001 22.50666668 50.24000001 50.23999999v50.13333333c0 27.73333333-22.50666668 50.24000001-50.24000001 50.24000001H134.50666666c-27.73333333 0-50.24000001-22.50666668-50.23999999-50.24000001v-50.13333333c0.10666668-27.73333333 22.50666668-50.24000001 50.24000001-50.24000001zM84.37333332 541.65333333h326.18666669c27.73333333 0 50.24000001 22.39999999 50.23999999 50.13333334v50.24000001c0 27.73333333-22.50666668 50.24000001-50.24000002 50.23999999H84.37333332c-27.73333333 0-50.24000001-22.50666668-50.23999999-50.23999999v-50.24000001c0-27.73333333 22.50666668-50.13333334 50.24000001-50.13333334zM134.50666666 315.83999999H460.8c27.73333333 0 50.24000001 22.50666668 50.24000001 50.24000001v50.24000001c0 27.73333333-22.50666668 50.13333334-50.24000001 50.13333333H134.50666666c-27.73333333 0-50.24000001-22.39999999-50.23999999-50.13333333v-50.24000001c0.10666668-27.84000001 22.50666668-50.24000001 50.24000001-50.23999999zM209.81333332 89.91999999h326.18666671c27.73333333 0 50.24000001 22.39999999 50.23999997 50.13333335v50.23999999c0 27.73333333-22.50666668 50.24000001-50.24000001 50.24000001H209.81333332c-27.73333333 0-50.24000001-22.50666668-50.23999999-50.24000001v-50.24000001c0-27.73333333 22.50666668-50.13333334 50.24000001-50.13333333zM692.05333333 623.36l274.66666669 176.00000002c23.36000001 14.93333333 30.08 45.97333334 15.14666666 69.33333332L954.77333334 910.93333333c-14.93333333 23.25333334-45.97333334 30.08-69.33333335 15.14666667l-274.66666666-176c-23.36000001-14.93333333-30.08-45.97333334-15.14666667-69.33333333l27.09333334-42.24000001c14.93333333-23.36000001 46.08000001-30.08 69.33333333-15.14666666z" fill="currentColor"></path>
+</svg>
+    <span>TOC</span>
+  </div>
+  <div class="widget-body">
+    <ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#%E7%9B%AE%E5%BD%95%E7%B4%A2%E5%BC%95"><span class="toc-number">1.</span> <span class="toc-text">目录索引</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#1-%E6%96%87%E4%BB%B6%E6%8F%8F%E8%BF%B0%E7%AC%A6%E4%B8%8E%E8%BF%94%E5%9B%9E%E5%80%BC"><span class="toc-number">2.</span> <span class="toc-text">1. 文件描述符与返回值</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#2-%E6%96%87%E4%BB%B6%E3%80%81%E7%9B%AE%E5%BD%95%E4%B8%8E%E5%86%85%E5%AD%98%E6%98%A0%E5%B0%84"><span class="toc-number">3.</span> <span class="toc-text">2. 文件、目录与内存映射</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#%E5%A4%8D%E5%88%B6%E6%99%AE%E9%80%9A%E6%96%87%E4%BB%B6%E7%9A%84%E8%B0%83%E7%94%A8%E6%B5%81%E7%A8%8B"><span class="toc-number">3.1.</span> <span class="toc-text">复制普通文件的调用流程</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#%E6%96%87%E4%BB%B6%E4%B8%8E%E7%9B%AE%E5%BD%95-API-%E9%80%9F%E6%9F%A5"><span class="toc-number">3.2.</span> <span class="toc-text">文件与目录 API 速查</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#3-%E8%BF%9B%E7%A8%8B%E3%80%81%E4%BF%A1%E5%8F%B7%E4%B8%8E-IPC"><span class="toc-number">4.</span> <span class="toc-text">3. 进程、信号与 IPC</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#%E5%90%AF%E5%8A%A8%E5%A4%96%E9%83%A8%E7%A8%8B%E5%BA%8F"><span class="toc-number">4.1.</span> <span class="toc-text">启动外部程序</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#%E7%94%A8%E7%AE%A1%E9%81%93%E9%87%8D%E5%AE%9A%E5%90%91%E4%B8%A4%E6%9D%A1%E5%91%BD%E4%BB%A4"><span class="toc-number">4.2.</span> <span class="toc-text">用管道重定向两条命令</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#%E6%8E%A5%E6%94%B6%E9%80%80%E5%87%BA%E4%BF%A1%E5%8F%B7"><span class="toc-number">4.3.</span> <span class="toc-text">接收退出信号</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#%E5%85%B1%E4%BA%AB%E5%86%85%E5%AD%98%E4%B8%8E%E6%B6%88%E6%81%AF%E9%98%9F%E5%88%97"><span class="toc-number">4.4.</span> <span class="toc-text">共享内存与消息队列</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#4-POSIX-%E7%BA%BF%E7%A8%8B%E4%B8%8E%E5%90%8C%E6%AD%A5"><span class="toc-number">5.</span> <span class="toc-text">4. POSIX 线程与同步</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#%E5%88%9B%E5%BB%BA%E5%92%8C%E5%9B%9E%E6%94%B6%E4%B8%80%E4%B8%AA%E7%BA%BF%E7%A8%8B"><span class="toc-number">5.1.</span> <span class="toc-text">创建和回收一个线程</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#%E7%94%9F%E4%BA%A7%E8%80%85%E4%B8%8E%E6%B6%88%E8%B4%B9%E8%80%85%E7%9A%84%E8%B0%83%E7%94%A8%E6%B5%81%E7%A8%8B"><span class="toc-number">5.2.</span> <span class="toc-text">生产者与消费者的调用流程</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#%E7%BA%BF%E7%A8%8B-API-%E9%80%9F%E6%9F%A5"><span class="toc-number">5.3.</span> <span class="toc-text">线程 API 速查</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#5-TCP-%E6%9C%8D%E5%8A%A1%E7%AB%AF%E5%92%8C%E5%AE%A2%E6%88%B7%E7%AB%AF"><span class="toc-number">6.</span> <span class="toc-text">5. TCP 服务端和客户端</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#TCP-%E8%B0%83%E7%94%A8%E6%B5%81%E7%A8%8B"><span class="toc-number">6.1.</span> <span class="toc-text">TCP 调用流程</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#TCP-API-%E9%80%9F%E6%9F%A5"><span class="toc-number">6.2.</span> <span class="toc-text">TCP API 速查</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#6-UDP-%E6%95%B0%E6%8D%AE%E6%8A%A5"><span class="toc-number">7.</span> <span class="toc-text">6. UDP 数据报</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#UDP-%E8%B0%83%E7%94%A8%E6%B5%81%E7%A8%8B"><span class="toc-number">7.1.</span> <span class="toc-text">UDP 调用流程</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#UDP-API-%E9%80%9F%E6%9F%A5"><span class="toc-number">7.2.</span> <span class="toc-text">UDP API 速查</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#7-I-O-%E5%A4%9A%E8%B7%AF%E5%A4%8D%E7%94%A8"><span class="toc-number">8.</span> <span class="toc-text">7. I&#x2F;O 多路复用</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#8-%E6%9F%A5%E6%89%8B%E5%86%8C%E5%92%8C%E6%8E%92%E6%9F%A5%E9%98%BB%E5%A1%9E"><span class="toc-number">9.</span> <span class="toc-text">8. 查手册和排查阻塞</span></a></li></ol>
+  </div>
+</section>
+
 
       
 <section class="widet-notice widget-item layout-margin content-padding--primary soft-size--large soft-style--box">
