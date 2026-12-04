@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head><!-- hexo injector head_begin start --><script>if (!window.localStorage.getItem("theme")) { document.documentElement.classList.add("theme-light"); }</script><!-- hexo injector head_begin end -->
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="X-UA-Compatible" content="ie=edge">
+  <meta name="theme-color" content="#3367D6"/>
+  <link rel="apple-touch-icon" href="/icons-192.png">
+  <link rel="manifest" href="/manifest.json">
+  
+  <meta name="generator" content="Hexo 8.1.2">
+
+  
+    <meta name="description" content="记录学习、技术与生活">
+  
+
+  
+
+  
+    <meta name="author" content="afterTvT">
+  
+
+  
+
+  
+
+  <title>RK3568 Linux 驱动学习笔记：驱动编译、内建初始化与 .ko 加载 | afterTvT 的博客</title>
+
+  
+
+  
+    <link rel="shortcut icon" href="/images/site-logo.jpg">
+  
+
+  
+
+  
+
+  
+
+  
+<link rel="stylesheet" href="/css/style.css">
+
+</head>
+<body>
+  <div class="root-container">
+    
+<!-- header container -->
+<header class="header-container post">
+  
+    <div class="post-image" style="background-image: url(/images/flexblock-anime-banner.jpg)"></div>
+  
+
+  <!-- navbar -->
+<nav class="navbar">
+  <div class="navbar-content">
+    <!-- logo -->
+    <div class="navbar-logo">
+      <a href="/">
+        
+          afterTvT 的博客
+        
+      </a>
+    </div>
+    <!-- link -->
+    <div class="navbar-link">
+      <div class="navbar-btn">
+        <div></div>
+        <div></div>
+        <div></div>
+      </div>
+      <ul class="navbar-list">
+        
+          <li class="navbar-list-item"><a href="/">首页</a></li>
+        
+          <li class="navbar-list-item"><a href="/archives">归档</a></li>
+        
+          <li class="navbar-list-item"><a href="/links">友链</a></li>
+        
+          <li class="navbar-list-item"><a href="/about">关于</a></li>
+        
+      </ul>
+    </div>
+  </div>
+</nav>
+
+  
+  
+
+  
+  
+
+  
+  
+
+  
+  
+
+  
+  
+    <div class="header-content">
+      <div class="post-text layout-block">
+        <div class="layout-margin">
+          <h1 class="title-wrap">RK3568 Linux 驱动学习笔记：驱动编译、内建初始化与 .ko 加载</h1>
+          <h2 class="title-sub-wrap">
+            <strong>afterTvT</strong>
+            <span>发布于</span>
+            <time  class="article-date" datetime="2026-12-03T16:00:00.000Z" itemprop="datePublished">2026-12-04</time>
+          </h2>
+          
+          
+          <ul class="wrap-list dark">
+  
+    <li><a href="/categories/%E6%8A%80%E6%9C%AF%E7%AC%94%E8%AE%B0/">📒 技术笔记</a></li>
+    
+</ul>
+          <ul class="wrap-list dark">
+  
+    <li><a href="/tags/RK3568/">🏷️ RK3568</a></li>
+  
+    <li><a href="/tags/%E5%B5%8C%E5%85%A5%E5%BC%8F-Linux/">🏷️ 嵌入式 Linux</a></li>
+  
+    <li><a href="/tags/Linux-%E9%A9%B1%E5%8A%A8/">🏷️ Linux 驱动</a></li>
+  
+    <li><a href="/tags/Kbuild/">🏷️ Kbuild</a></li>
+  
+</ul>
+        </div>
+      </div>
+    </div>
+  
+
+  
+  
+  
+</header>
+
+
+    <!-- 文章 -->
+
+<!-- 文章内容 -->
+<div class="body-container">
+  <article class="content-container layout-block post-container">
+    <div class="article-info">
+      
+      
+      
+      
+      <section class="article-entry markdown-body layout-margin content-padding--large soft-size--large soft-style--box">
+        
+<details class="article-toc">
+  <summary id="article-toc-label">文章目录</summary>
+  <nav aria-labelledby="article-toc-label">
+    <ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#1-%E5%85%88%E7%A1%AE%E8%AE%A4%E5%BC%80%E5%8F%91%E6%9D%BF%E6%AD%A3%E5%9C%A8%E8%B7%91%E5%93%AA%E4%B8%AA%E5%86%85%E6%A0%B8"><span class="toc-text">1. 先确认开发板正在跑哪个内核</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#2-%E5%85%88%E7%BC%96%E8%AF%91%E5%A4%96%E9%83%A8%E6%A8%A1%E5%9D%97%E5%B9%B6%E5%9C%A8%E6%9D%BF%E4%B8%8A%E9%AA%8C%E8%AF%81"><span class="toc-text">2. 先编译外部模块并在板上验证</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#3-%E7%94%A8-Kconfig-%E5%92%8C-Makefile-%E6%8A%8A%E5%90%8C%E4%B8%80%E4%BB%BD%E4%BB%A3%E7%A0%81%E6%8E%A5%E5%85%A5%E5%86%85%E6%A0%B8"><span class="toc-text">3. 用 Kconfig 和 Makefile 把同一份代码接入内核</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#4-%E7%94%A8%E6%9D%BF%E7%BA%A7%E9%85%8D%E7%BD%AE%E7%BC%96%E8%AF%91%E5%86%85%E6%A0%B8"><span class="toc-text">4. 用板级配置编译内核</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#4-1-%E4%BB%8E-SDK-%E7%9A%84%E6%9D%BF%E7%BA%A7%E9%85%8D%E7%BD%AE%E5%BC%80%E5%A7%8B"><span class="toc-text">4.1 从 SDK 的板级配置开始</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#4-2-%E7%BC%96%E8%AF%91%E5%B9%B6%E6%A0%B8%E5%AF%B9%E4%BA%A7%E7%89%A9"><span class="toc-text">4.2 编译并核对产物</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#4-3-%E5%90%AF%E5%8A%A8%E6%96%B0%E5%86%85%E6%A0%B8%E5%B9%B6%E9%AA%8C%E8%AF%81-y"><span class="toc-text">4.3 启动新内核并验证 y</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#5-%E8%BF%9B%E9%98%B6-1%E2%80%932%EF%BC%9A%E7%BC%96%E8%BF%9B%E5%86%85%E6%A0%B8%E7%9A%84%E9%A9%B1%E5%8A%A8%E4%BB%80%E4%B9%88%E6%97%B6%E5%80%99%E6%89%A7%E8%A1%8C"><span class="toc-text">5. 进阶 1–2：编进内核的驱动什么时候执行</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#5-1-%E9%A1%BA%E7%9D%80-module-init-%E7%9C%8B%E5%86%85%E5%BB%BA%E5%85%A5%E5%8F%A3"><span class="toc-text">5.1 顺着 module_init() 看内建入口</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#5-2-%E8%AF%BE%E5%90%8E%E7%BB%83%E4%B9%A0%EF%BC%9A%E6%8A%8A%E5%86%85%E5%BB%BA%E7%A4%BA%E4%BE%8B%E6%8F%90%E5%89%8D%E5%88%B0%E7%AC%AC-4-%E7%BA%A7"><span class="toc-text">5.2 课后练习：把内建示例提前到第 4 级</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#6-%E8%BF%9B%E9%98%B6-3%EF%BC%9A%E9%80%9A%E8%BF%87-Makefile-%E7%BB%99%E9%A9%B1%E5%8A%A8%E4%BC%A0%E5%AE%8F"><span class="toc-text">6. 进阶 3：通过 Makefile 给驱动传宏</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#7-%E8%BF%9B%E9%98%B6-4%E2%80%936%E3%80%818%EF%BC%9A%E4%BB%8E-insmod-%E8%BF%BD%E5%88%B0%E6%A8%A1%E5%9D%97%E5%88%9D%E5%A7%8B%E5%8C%96"><span class="toc-text">7. 进阶 4–6、8：从 insmod 追到模块初始化</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#7-1-insmod-%E5%9C%A8%E7%94%A8%E6%88%B7%E6%80%81%E5%81%9A%E4%BB%80%E4%B9%88"><span class="toc-text">7.1 insmod 在用户态做什么</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#7-2-%E8%AF%BE%E5%90%8E%E7%BB%83%E4%B9%A0%EF%BC%9A%E5%86%99%E4%B8%80%E4%B8%AA%E6%9C%80%E5%B0%8F-insmod"><span class="toc-text">7.2 课后练习：写一个最小 insmod</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#7-3-ko-%E9%87%8C%E7%9A%84%E5%85%A5%E5%8F%A3%E6%80%8E%E4%B9%88%E4%BA%A4%E7%BB%99%E5%86%85%E6%A0%B8"><span class="toc-text">7.3 .ko 里的入口怎么交给内核</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#8-%E8%BF%9B%E9%98%B6-7%EF%BC%9A%E5%8A%A0%E4%B8%80%E4%B8%AA%E7%B3%BB%E7%BB%9F%E8%B0%83%E7%94%A8%E7%90%86%E8%A7%A3%E7%94%A8%E6%88%B7%E6%80%81%E5%A6%82%E4%BD%95%E8%BF%9B%E5%86%85%E6%A0%B8"><span class="toc-text">8. 进阶 7：加一个系统调用理解用户态如何进内核</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#9-%E5%9B%9E%E5%88%B0%E5%90%8C%E4%B8%80%E6%9D%A1-init-%E6%97%A5%E5%BF%97"><span class="toc-text">9. 回到同一条 init 日志</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E6%BA%90%E7%A0%81%E4%B8%8E%E6%96%87%E6%A1%A3"><span class="toc-text">源码与文档</span></a></li></ol>
+  </nav>
+</details>
+
+
+        <p>跟着 B 站讯为电子的 Linux 驱动第一期，先用一份 <code>rk3568_hello.c</code> 练习两种编译方式：编成 <code>.ko</code> 后用 <code>insmod</code> 加载，或者编进内核后随系统启动。两次看到的都是 <code>rk3568_hello: init</code>。进阶部分就顺着这条日志往回追，看看两次分别是谁调用了 <code>rk3568_hello_init()</code>。</p>
+<span id="more"></span>
+
+<p>本文用一个只打印日志的示例练习编译流程，暂时不涉及 GPIO、字符设备或设备树匹配。命令区分 Ubuntu 编译机和 RK3568 开发板，板型、SDK 版本、工具链和镜像打包方式以手头的讯为资料为准。</p>
+<h2 id="1-先确认开发板正在跑哪个内核"><a href="#1-先确认开发板正在跑哪个内核" class="headerlink" title="1. 先确认开发板正在跑哪个内核"></a>1. 先确认开发板正在跑哪个内核</h2><p>在 <strong>RK3568 开发板</strong>上执行：</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line"><span class="built_in">uname</span> -r</span><br><span class="line"><span class="built_in">uname</span> -m</span><br></pre></td></tr></table></figure>
+
+<p>记下 <code>uname -r</code> 的完整输出，包括版本后缀。RK3568 的 64 位 Linux 内核使用 <code>ARCH=arm64</code>。编译 <code>.ko</code> 时，要找到与当前板上镜像对应的厂商内核源码和构建产物，包括 <code>.config</code>、生成的头文件，以及启用符号版本校验时所需的 <code>Module.symvers</code>。同样写着 <code>5.10</code> 的两份内核，可能有不同的补丁、配置和符号版本。</p>
+<p>接下来在 <strong>Ubuntu 编译机</strong>上设置路径。示例采用 GCC，<code>CROSS_COMPILE</code> 填 SDK 使用的交叉编译器前缀，末尾保留 <code>-</code>。例如编译器叫 <code>aarch64-linux-gnu-gcc</code>，前缀就是 <code>aarch64-linux-gnu-</code>。SDK 自带的工具链也可以填带路径的前缀。</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br></pre></td><td class="code"><pre><span class="line"><span class="built_in">export</span> ARCH=arm64</span><br><span class="line"><span class="built_in">export</span> CROSS_COMPILE=aarch64-linux-gnu-</span><br><span class="line"><span class="built_in">export</span> KSRC=/path/to/sdk/kernel</span><br><span class="line"><span class="built_in">export</span> KBUILD_DIR=<span class="string">&quot;<span class="variable">$KSRC</span>&quot;</span>  <span class="comment"># 若 SDK 用 O= 分离构建，填对应的内核输出目录</span></span><br><span class="line"></span><br><span class="line"><span class="string">&quot;<span class="variable">$&#123;CROSS_COMPILE&#125;</span>gcc&quot;</span> --version</span><br><span class="line">make -s -C <span class="string">&quot;<span class="variable">$KBUILD_DIR</span>&quot;</span> kernelrelease</span><br></pre></td></tr></table></figure>
+
+<p><code>KSRC</code> 是源码目录，<code>KBUILD_DIR</code> 是用于编译外部模块的已配置内核构建目录。原地构建时两者相同。使用 <code>O=</code> 时，输出目录里有 <code>.config</code> 和其他构建产物，也有可供外部模块调用的 Makefile。把 <code>kernelrelease</code> 和板上 <code>uname -r</code> 对一下，版本一致是第一道检查，源码、配置和符号版本也仍要对应。</p>
+<p>SDK 若只给了源码，先按厂商文档恢复与板上镜像对应的配置和构建参数，再准备构建目录。已有正确 <code>.config</code> 时，<code>make -C &quot;$KSRC&quot; modules_prepare</code> 可以准备原地构建所需的头文件等，分离构建则补上原来的 <code>O=</code> 参数。这个目标不会生成 <code>Module.symvers</code>。尤其在 <code>CONFIG_MODVERSIONS=y</code> 时，应使用对应构建生成的 <code>Module.symvers</code>，或按相同源码、配置和工具链完成内核构建来生成它。</p>
+<h2 id="2-先编译外部模块并在板上验证"><a href="#2-先编译外部模块并在板上验证" class="headerlink" title="2. 先编译外部模块并在板上验证"></a>2. 先编译外部模块并在板上验证</h2><p>在 <strong>Ubuntu 编译机</strong>上，于内核源码树之外建立一个实验目录。放入 <code>rk3568_hello.c</code> 和 <code>Makefile</code>，下面的编译命令就从这个目录执行。</p>
+<p><code>rk3568_hello.c</code>：</p>
+<figure class="highlight c"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br></pre></td><td class="code"><pre><span class="line"><span class="meta">#<span class="keyword">include</span> <span class="string">&lt;linux/init.h&gt;</span></span></span><br><span class="line"><span class="meta">#<span class="keyword">include</span> <span class="string">&lt;linux/module.h&gt;</span></span></span><br><span class="line"><span class="meta">#<span class="keyword">include</span> <span class="string">&lt;linux/printk.h&gt;</span></span></span><br><span class="line"></span><br><span class="line"><span class="type">static</span> <span class="type">int</span> __init <span class="title function_">rk3568_hello_init</span><span class="params">(<span class="type">void</span>)</span></span><br><span class="line">&#123;</span><br><span class="line">    pr_info(<span class="string">&quot;rk3568_hello: init\n&quot;</span>);</span><br><span class="line">    <span class="keyword">return</span> <span class="number">0</span>;</span><br><span class="line">&#125;</span><br><span class="line"></span><br><span class="line"><span class="type">static</span> <span class="type">void</span> __exit <span class="title function_">rk3568_hello_exit</span><span class="params">(<span class="type">void</span>)</span></span><br><span class="line">&#123;</span><br><span class="line">    pr_info(<span class="string">&quot;rk3568_hello: exit\n&quot;</span>);</span><br><span class="line">&#125;</span><br><span class="line"></span><br><span class="line">module_init(rk3568_hello_init);</span><br><span class="line">module_exit(rk3568_hello_exit);</span><br><span class="line"></span><br><span class="line">MODULE_LICENSE(<span class="string">&quot;GPL&quot;</span>);</span><br><span class="line">MODULE_DESCRIPTION(<span class="string">&quot;RK3568 driver build example&quot;</span>);</span><br></pre></td></tr></table></figure>
+
+<p><code>Makefile</code>：</p>
+<figure class="highlight makefile"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">obj-m += rk3568_hello.o</span><br></pre></td></tr></table></figure>
+
+<p><code>obj-m</code> 是 Kbuild 识别的变量。这里将 <code>rk3568_hello.c</code> 对应的目标声明为模块，最终产物是 <code>rk3568_hello.ko</code>。普通 Makefile 的规则和变量可以接着查 <a href="/2026/08/29/linux-makefile-complete-guide/" title="Linux Makefile 与 CMake 速查：语法、常用 API 和构建实例">《Linux Makefile 与 CMake 速查》</a>。</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line">make -C <span class="string">&quot;<span class="variable">$KBUILD_DIR</span>&quot;</span> M=<span class="string">&quot;<span class="variable">$PWD</span>&quot;</span> modules</span><br><span class="line">file rk3568_hello.ko</span><br><span class="line">modinfo -F vermagic rk3568_hello.ko</span><br></pre></td></tr></table></figure>
+
+<p><code>-C</code> 让 <code>make</code> 从内核构建目录进入 Kbuild，<code>M</code> 指向外部模块目录。内核需要启用 <code>CONFIG_MODULES=y</code>。<code>file</code> 的输出应显示 AArch64，<code>vermagic</code> 的第一项应与板上的 <code>uname -r</code> 一致。<code>modinfo</code> 来自 <code>kmod</code>，也可以用能识别 AArch64 ELF 的版本在板上查。</p>
+<p>把 <code>.ko</code> 传到 <strong>RK3568 开发板</strong>，以下命令在该文件所在目录以 root 身份运行：</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br></pre></td><td class="code"><pre><span class="line">insmod ./rk3568_hello.ko</span><br><span class="line">lsmod | grep -w rk3568_hello</span><br><span class="line">dmesg | grep -F <span class="string">&#x27;rk3568_hello: init&#x27;</span> | <span class="built_in">tail</span> -n 1</span><br><span class="line"></span><br><span class="line">rmmod rk3568_hello</span><br><span class="line">dmesg | grep -F <span class="string">&#x27;rk3568_hello: exit&#x27;</span> | <span class="built_in">tail</span> -n 1</span><br></pre></td></tr></table></figure>
+
+<p><code>lsmod</code> 能查到模块，内核日志出现本次加载的 <code>rk3568_hello: init</code>，说明模块已经加载并执行了初始化。板上启用模块卸载（<code>CONFIG_MODULE_UNLOAD=y</code>）时，再验证 <code>rmmod</code> 和 <code>exit</code> 日志。做过多次实验时，用 <code>dmesg</code> 中的时间戳辨认本次日志。</p>
+<p>加载失败时先查看 <code>dmesg | tail -n 30</code>。<code>Invalid module format</code> 要结合日志检查架构、<code>vermagic</code> 和符号版本。<code>Unknown symbol</code> 要看缺的是未加载的依赖、未导出的符号，还是出现了符号版本不匹配。<code>insmod</code> 只插入指定文件。有模块依赖时，可按系统的模块安装流程部署到 <code>/lib/modules/$(uname -r)/</code>，更新 <code>depmod</code> 索引后用 <code>modprobe</code> 处理依赖。遇到签名拒绝则按该内核的签名策略处理。</p>
+<h2 id="3-用-Kconfig-和-Makefile-把同一份代码接入内核"><a href="#3-用-Kconfig-和-Makefile-把同一份代码接入内核" class="headerlink" title="3. 用 Kconfig 和 Makefile 把同一份代码接入内核"></a>3. 用 Kconfig 和 Makefile 把同一份代码接入内核</h2><p>把 <code>rk3568_hello.c</code> 放进 <code>drivers/misc/</code>。以常见的厂商内核目录组织为例，<code>drivers/misc/</code> 已接入上层的 Kconfig 和 Kbuild。在 <code>drivers/misc/Kconfig</code> 中加入以下配置，若文件末尾有所在菜单的 <code>endmenu</code>，就放在它前面：</p>
+<figure class="highlight plaintext"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line">config RK3568_HELLO</span><br><span class="line">    tristate &quot;RK3568 hello driver&quot;</span><br><span class="line">    help</span><br><span class="line">      Print a kernel log message when this example is initialized.</span><br></pre></td></tr></table></figure>
+
+<p>在 <code>drivers/misc/Makefile</code> 中加入：</p>
+<figure class="highlight makefile"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">obj-<span class="variable">$(CONFIG_RK3568_HELLO)</span> += rk3568_hello.o</span><br></pre></td></tr></table></figure>
+
+<p>Kconfig 定义可选项，选中的值写进内核构建目录的 <code>.config</code>。Kbuild 根据这个值展开 Makefile 里的变量。</p>
+<table>
+<thead>
+<tr>
+<th>选项值</th>
+<th>Kbuild 行为</th>
+<th>怎么验证</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>m</code></td>
+<td>进入 <code>obj-m</code>，生成 <code>.ko</code></td>
+<td>加载模块，检查 <code>lsmod</code> 和日志</td>
+</tr>
+<tr>
+<td><code>y</code></td>
+<td>进入 <code>obj-y</code>，链接进内核</td>
+<td>启动新内核，检查启动日志</td>
+</tr>
+<tr>
+<td><code>n</code></td>
+<td>本次构建跳过该驱动</td>
+<td><code>.config</code> 通常显示 <code># CONFIG_RK3568_HELLO is not set</code></td>
+</tr>
+</tbody></table>
+<p><code>tristate</code> 支持 <code>y</code>、<code>m</code>、<code>n</code>。如果 <code>CONFIG_MODULES</code> 关闭，菜单里就没有 <code>m</code>。写真实驱动时，接口依赖通常用 <code>depends on</code> 表达，例如依赖 I²C 子系统的条目可以写 <code>depends on I2C</code>。若以后把驱动放在新建的子目录里，还要检查父目录是否用 <code>source</code> 引入了子目录的 Kconfig，以及父目录 Makefile 是否会进入该子目录。</p>
+<h2 id="4-用板级配置编译内核"><a href="#4-用板级配置编译内核" class="headerlink" title="4. 用板级配置编译内核"></a>4. 用板级配置编译内核</h2><h3 id="4-1-从-SDK-的板级配置开始"><a href="#4-1-从-SDK-的板级配置开始" class="headerlink" title="4.1 从 SDK 的板级配置开始"></a>4.1 从 SDK 的板级配置开始</h3><p>在 <strong>Ubuntu 编译机</strong>上，先查 SDK 构建文档或构建脚本，确定板型对应的配置、设备树和内核输出目录。<code>rk3568</code> 只是 SoC 型号，同 SoC 的不同板卡也可能有不同的 <code>.dtb</code> 和启动配置。</p>
+<p>下面以从厂商 defconfig 开始的原地构建为例。<code>BOARD_DEFCONFIG</code> 要换成 SDK 实际使用的目标，通常可以在 <code>arch/arm64/configs/</code> 找到对应文件。若 SDK 使用多份配置片段，按厂商流程生成基础配置。若使用 <code>O=</code>，后续每条内核构建命令都带同一个输出目录，读取产物时也从那里找。</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line"><span class="built_in">cd</span> <span class="string">&quot;<span class="variable">$KSRC</span>&quot;</span></span><br><span class="line">BOARD_DEFCONFIG=your_board_defconfig</span><br><span class="line">make <span class="string">&quot;<span class="variable">$BOARD_DEFCONFIG</span>&quot;</span></span><br><span class="line">make menuconfig</span><br></pre></td></tr></table></figure>
+
+<p>在 <code>menuconfig</code> 中按 <code>/</code> 搜索 <code>RK3568_HELLO</code>，根据搜索结果进入对应菜单。要比较两种产物，可先选 <code>M</code> 编一次，再改选 <code>Y</code> 编一次，每次退出时保存并用下面的命令确认取值。板级 defconfig 用于生成初始 <code>.config</code>，实验选项设好后再次运行它会覆盖配置。如果 SDK 的构建脚本每次都会重建配置，则把选项放进该脚本实际使用的 defconfig 或配置片段。</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">grep -E <span class="string">&#x27;^(CONFIG_MODULES|CONFIG_RK3568_HELLO)=&#x27;</span> .config</span><br></pre></td></tr></table></figure>
+
+<h3 id="4-2-编译并核对产物"><a href="#4-2-编译并核对产物" class="headerlink" title="4.2 编译并核对产物"></a>4.2 编译并核对产物</h3><p>原地构建时，从内核源码根目录执行：</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line">make -j<span class="string">&quot;<span class="subst">$(nproc)</span>&quot;</span> Image dtbs</span><br><span class="line"></span><br><span class="line"><span class="comment"># CONFIG_MODULES=y 时，再编译配置为 m 的驱动</span></span><br><span class="line">make -j<span class="string">&quot;<span class="subst">$(nproc)</span>&quot;</span> modules</span><br></pre></td></tr></table></figure>
+
+<table>
+<thead>
+<tr>
+<th>产物</th>
+<th>常见位置</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>Image</code></td>
+<td><code>arch/arm64/boot/Image</code></td>
+<td>ARM64 内核镜像</td>
+</tr>
+<tr>
+<td>板级 <code>.dtb</code></td>
+<td><code>arch/arm64/boot/dts/</code> 下的厂商目录</td>
+<td>将启动时使用的板级硬件描述交给内核</td>
+</tr>
+<tr>
+<td><code>rk3568_hello.ko</code></td>
+<td><code>drivers/misc/rk3568_hello.ko</code></td>
+<td><code>CONFIG_RK3568_HELLO=m</code> 时的模块</td>
+</tr>
+</tbody></table>
+<p>从 <code>m</code> 切到 <code>y</code> 后，目录里可能还有上次构建留下的 <code>.ko</code>。用当前 <code>.config</code> 和这次的构建结果判断编译方式，最终以启动新内核后的日志为准。</p>
+<p>若要更新目标系统上的模块，可以先在编译机上用 <code>make INSTALL_MOD_PATH=/absolute/path/to/staging modules_install</code> 安装到暂存目录，生成对应版本的模块目录，再按 SDK 流程部署到目标根文件系统。模块应随配套的内核镜像一起更新，目标系统查找模块时会使用 <code>/lib/modules/$(uname -r)/</code>。</p>
+<h3 id="4-3-启动新内核并验证-y"><a href="#4-3-启动新内核并验证-y" class="headerlink" title="4.3 启动新内核并验证 y"></a>4.3 启动新内核并验证 <code>y</code></h3><p>裸 <code>Image</code> 和 <code>.dtb</code> 是内核构建产物。开发板启动时读哪些文件、是否需要打成 <code>boot.img</code> 或其他封装、更新哪个位置，都由当前板型、SDK 和启动方式决定。使用 SDK 提供的打包和更新流程，并保留可启动的旧镜像或恢复方式。记录本次构建的 <code>make -s kernelrelease</code> 输出。若需区分同一版本号的两次构建，可在打包前为本次实验设置一个独有的 <code>CONFIG_LOCALVERSION</code> 后缀，并同步部署这个 release 的模块。</p>
+<p>启动新镜像后，在 <strong>RK3568 开发板</strong>执行：</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line"><span class="built_in">uname</span> -r</span><br><span class="line">dmesg | grep -F <span class="string">&#x27;rk3568_hello: init&#x27;</span></span><br></pre></td></tr></table></figure>
+
+<p>把 <code>uname -r</code> 和本次 <code>kernelrelease</code> 对上，在启动日志里找到 <code>init</code>，就验证了内建驱动的初始化。若板上支持 <code>/proc/config.gz</code>，还可以用 <code>zcat /proc/config.gz | grep &#39;^CONFIG_RK3568_HELLO=&#39;</code> 确认运行中的内核配置。<code>y</code> 模式的驱动随内核初始化，<code>lsmod</code> 里不会列出，也不通过 <code>rmmod</code> 卸载。</p>
+<h2 id="5-进阶-1–2：编进内核的驱动什么时候执行"><a href="#5-进阶-1–2：编进内核的驱动什么时候执行" class="headerlink" title="5. 进阶 1–2：编进内核的驱动什么时候执行"></a>5. 进阶 1–2：编进内核的驱动什么时候执行</h2><h3 id="5-1-顺着-module-init-看内建入口"><a href="#5-1-顺着-module-init-看内建入口" class="headerlink" title="5.1 顺着 module_init() 看内建入口"></a>5.1 顺着 <code>module_init()</code> 看内建入口</h3><p>以下用 Linux 5.10 的源码路径做笔记。读板卡 SDK 时，可以在相同文件里搜索函数名和宏，再对照厂商版本的实际实现。</p>
+<p>当 <code>CONFIG_RK3568_HELLO=y</code>，这份代码走 <code>include/linux/module.h</code> 中 <code>MODULE</code> 未定义的分支。跟着宏跳到 <code>include/linux/init.h</code>，可以看到默认的内建入口属于第 6 级：</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br></pre></td><td class="code"><pre><span class="line">module_init(rk3568_hello_init)</span><br><span class="line">  → __initcall(rk3568_hello_init)</span><br><span class="line">  → device_initcall(rk3568_hello_init)</span><br><span class="line">  → __define_initcall(rk3568_hello_init, 6)</span><br><span class="line">  → 在 .initcall6.init 中登记初始化入口</span><br></pre></td></tr></table></figure>
+
+<p>课里用函数指针来读这个宏。<code>initcall_t</code> 是 <code>typedef int (*initcall_t)(void)</code>，所以登记项指向一个无参数、返回 <code>int</code> 的入口。用函数指针表示的写法可以简化成下面这样，登记项的实际符号名随版本和配置变化。</p>
+<figure class="highlight c"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line"><span class="type">static</span> <span class="type">initcall_t</span> hello_entry __used</span><br><span class="line">    __attribute__((section(<span class="string">&quot;.initcall6.init&quot;</span>))) = rk3568_hello_init;</span><br></pre></td></tr></table></figure>
+
+<p>原宏里的 <code>##</code> 用来拼接记号，<code>#</code> 将宏参数字符串化。<code>__used</code> 让编译器保留登记项，段属性指定它放到哪里。启用 <code>CONFIG_HAVE_ARCH_PREL32_RELOCATIONS</code> 时，5.10 可用相对偏移来存放入口，内核通过 <code>initcall_from_entry()</code> 还原函数地址。</p>
+<p>这里容易把两个段混起来。函数上的 <code>__init</code> 用来把函数体放入初始化代码段，内建代码通常是 <code>.init.text</code>。<code>.initcall6.init</code> 放的是供内核找到该函数的登记项。链接时，<code>include/asm-generic/vmlinux.lds.h</code> 用 <code>KEEP()</code> 收集各级登记项，并定义各级的起始位置。启动时，<code>init/main.c</code> 的 <code>do_initcalls()</code> 逐级遍历，经过 <code>do_initcall_level()</code> 和 <code>do_one_initcall()</code>，最后执行 <code>rk3568_hello_init()</code>。</p>
+<p>可以在 <code>y</code> 模式编译后查看目标文件中的段。下例从源码根目录查找产物，分离构建时改到输出目录。链接后的 <code>vmlinux</code> 可以用来查各级边界符号。</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line"><span class="string">&quot;<span class="variable">$&#123;CROSS_COMPILE&#125;</span>readelf&quot;</span> -SW drivers/misc/rk3568_hello.o | grep -E <span class="string">&#x27;initcall|\.init\.text&#x27;</span></span><br><span class="line"><span class="string">&quot;<span class="variable">$&#123;CROSS_COMPILE&#125;</span>nm&quot;</span> vmlinux | grep -E <span class="string">&#x27;__initcall6_start|rk3568_hello_init&#x27;</span></span><br></pre></td></tr></table></figure>
+
+<p>开启 LTO 时，单个目标文件的表示和最终符号名可能有变化，也可以结合内核启动日志观察。</p>
+<h3 id="5-2-课后练习：把内建示例提前到第-4-级"><a href="#5-2-课后练习：把内建示例提前到第-4-级" class="headerlink" title="5.2 课后练习：把内建示例提前到第 4 级"></a>5.2 课后练习：把内建示例提前到第 4 级</h3><p>常见的启动级别依次有 <code>core_initcall</code>（1）、<code>postcore_initcall</code>（2）、<code>arch_initcall</code>（3）、<code>subsys_initcall</code>（4）、<code>fs_initcall</code>（5）、<code>device_initcall</code>（6）和 <code>late_initcall</code>（7）。同一级内部的先后与链接顺序有关。</p>
+<p>把 <code>module_init(rk3568_hello_init);</code> 这一行换成 <code>subsys_initcall(rk3568_hello_init);</code>，保持 <code>CONFIG_RK3568_HELLO=y</code>。重新编译后，可以对比登记项从 <code>.initcall6.init</code> 到 <code>.initcall4.init</code> 的变化，并在启动参数里加 <code>initcall_debug</code>，在两次启动日志中搜索 <code>rk3568_hello_init</code>，观察它与其他初始化项的相对次序。</p>
+<p>调整的是内核启动期间调用这个入口的阶段。示例只打日志，适合观察顺序。实际驱动注册前要确认所依赖的总线、时钟、电源等是否已经就绪。设备什么时候匹配到驱动、什么时候执行 <code>probe()</code>，还要看设备注册和探测过程，可能发生延迟探测。</p>
+<h2 id="6-进阶-3：通过-Makefile-给驱动传宏"><a href="#6-进阶-3：通过-Makefile-给驱动传宏" class="headerlink" title="6. 进阶 3：通过 Makefile 给驱动传宏"></a>6. 进阶 3：通过 Makefile 给驱动传宏</h2><p>这一节用原来的 <code>module_init()</code> 示例。在 <code>rk3568_hello_init()</code> 中加一条由宏控制的日志：</p>
+<figure class="highlight c"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line"><span class="meta">#<span class="keyword">ifdef</span> RK3568_HELLO_VERBOSE</span></span><br><span class="line">    pr_info(<span class="string">&quot;rk3568_hello: verbose build\n&quot;</span>);</span><br><span class="line"><span class="meta">#<span class="keyword">endif</span></span></span><br></pre></td></tr></table></figure>
+
+<p>在编译该文件的 Kbuild Makefile 中加一行。外部模块用实验目录里的 Makefile，内建驱动用 <code>drivers/misc/Makefile</code>。</p>
+<figure class="highlight makefile"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">CFLAGS_rk3568_hello.o += -DRK3568_HELLO_VERBOSE</span><br></pre></td></tr></table></figure>
+
+<p><code>CFLAGS_rk3568_hello.o</code> 只给这个目标文件加编译选项，<code>-D</code> 让预处理器定义宏。去掉这行并重新编译再对比日志，就能区分两个开关的作用：<code>CONFIG_RK3568_HELLO</code> 决定是否编译以及编成 <code>m</code> 还是 <code>y</code>，<code>RK3568_HELLO_VERBOSE</code> 决定 C 文件中这一段日志是否参与编译。要对照实际传给编译器的参数，可在原来的 <code>make</code> 命令上加 <code>V=1</code>。</p>
+<h2 id="7-进阶-4–6、8：从-insmod-追到模块初始化"><a href="#7-进阶-4–6、8：从-insmod-追到模块初始化" class="headerlink" title="7. 进阶 4–6、8：从 insmod 追到模块初始化"></a>7. 进阶 4–6、8：从 <code>insmod</code> 追到模块初始化</h2><h3 id="7-1-insmod-在用户态做什么"><a href="#7-1-insmod-在用户态做什么" class="headerlink" title="7.1 insmod 在用户态做什么"></a>7.1 <code>insmod</code> 在用户态做什么</h3><p>执行 <code>insmod ./rk3568_hello.ko</code> 时，用户态工具会打开指定文件。常见实现把文件描述符和模块参数传给 <code>finit_module(fd, params, flags)</code>。另一条路径是把模块内容读入用户空间，再用 <code>init_module(buf, len, params)</code> 交给内核。实际走哪条路取决于板上工具的实现和内核支持。</p>
+<p>有 <code>strace</code> 的话，可以在允许加载模块的板上以 root 执行下面的命令。先确认本次启动用的是未内建该示例的内核，且同名模块当前未加载。</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">strace -e trace=openat,finit_module,init_module insmod ./rk3568_hello.ko</span><br></pre></td></tr></table></figure>
+
+<p><code>finit_module</code> 的 <code>fd</code> 指的是 <code>.ko</code> 文件。<code>params</code> 是传给模块的参数字符串，示例里没有参数。用 <code>modprobe</code> 时，还会根据模块索引处理依赖，再请求内核加载。</p>
+<h3 id="7-2-课后练习：写一个最小-insmod"><a href="#7-2-课后练习：写一个最小-insmod" class="headerlink" title="7.2 课后练习：写一个最小 insmod"></a>7.2 课后练习：写一个最小 <code>insmod</code></h3><p>这个练习只复现打开文件并请求加载的部分。<code>SYS_finit_module</code> 由目标系统的用户态头文件提供，<code>syscall()</code> 失败时可以用 <code>perror()</code> 看到 <code>errno</code> 对应的消息。</p>
+<figure class="highlight c"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br></pre></td><td class="code"><pre><span class="line"><span class="meta">#<span class="keyword">define</span> _GNU_SOURCE</span></span><br><span class="line"><span class="meta">#<span class="keyword">include</span> <span class="string">&lt;fcntl.h&gt;</span></span></span><br><span class="line"><span class="meta">#<span class="keyword">include</span> <span class="string">&lt;stdio.h&gt;</span></span></span><br><span class="line"><span class="meta">#<span class="keyword">include</span> <span class="string">&lt;sys/syscall.h&gt;</span></span></span><br><span class="line"><span class="meta">#<span class="keyword">include</span> <span class="string">&lt;unistd.h&gt;</span></span></span><br><span class="line"></span><br><span class="line"><span class="type">int</span> <span class="title function_">main</span><span class="params">(<span class="type">int</span> argc, <span class="type">char</span> **argv)</span></span><br><span class="line">&#123;</span><br><span class="line">    <span class="keyword">if</span> (argc != <span class="number">2</span>) &#123;</span><br><span class="line">        <span class="built_in">fprintf</span>(<span class="built_in">stderr</span>, <span class="string">&quot;usage: %s module.ko\n&quot;</span>, argv[<span class="number">0</span>]);</span><br><span class="line">        <span class="keyword">return</span> <span class="number">2</span>;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    <span class="type">int</span> fd = open(argv[<span class="number">1</span>], O_RDONLY | O_CLOEXEC);</span><br><span class="line">    <span class="keyword">if</span> (fd &lt; <span class="number">0</span>) &#123;</span><br><span class="line">        perror(<span class="string">&quot;open&quot;</span>);</span><br><span class="line">        <span class="keyword">return</span> <span class="number">1</span>;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    <span class="type">long</span> ret = syscall(SYS_finit_module, fd, <span class="string">&quot;&quot;</span>, <span class="number">0</span>);</span><br><span class="line">    <span class="keyword">if</span> (ret == <span class="number">-1</span>)</span><br><span class="line">        perror(<span class="string">&quot;finit_module&quot;</span>);</span><br><span class="line">    close(fd);</span><br><span class="line">    <span class="keyword">return</span> ret == <span class="number">-1</span> ? <span class="number">1</span> : <span class="number">0</span>;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<p>把它保存为 <code>mini_insmod.c</code>，使用与板上用户态兼容的 AArch64 工具链和 sysroot 编译，例如 <code>&quot;$&#123;CROSS_COMPILE&#125;gcc&quot; -Wall -Wextra -o mini_insmod mini_insmod.c</code>。到板上以 root 运行 <code>./mini_insmod ./rk3568_hello.ko</code>，再对照 <code>lsmod</code> 和 <code>dmesg</code>。这里编的是普通用户态程序，编译时用目标系统的 libc 头文件和库。</p>
+<h3 id="7-3-ko-里的入口怎么交给内核"><a href="#7-3-ko-里的入口怎么交给内核" class="headerlink" title="7.3 .ko 里的入口怎么交给内核"></a>7.3 <code>.ko</code> 里的入口怎么交给内核</h3><p>编成模块时，<code>include/linux/module.h</code> 中 <code>MODULE</code> 已定义。此时 <code>module_init(rk3568_hello_init)</code> 给 <code>rk3568_hello_init</code> 建立 <code>init_module</code> 别名。<code>modpost</code> 生成 <code>rk3568_hello.mod.c</code>，其中的 <code>struct module __this_module</code> 包含 <code>.init = init_module</code>。这个结构随链接进入 <code>.ko</code> 的 <code>.gnu.linkonce.this_module</code> 段。在外部模块的产物目录里，可以用 <code>readelf</code> 和 <code>nm</code> 对照这些信息：</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line"><span class="string">&quot;<span class="variable">$&#123;CROSS_COMPILE&#125;</span>readelf&quot;</span> -hSW rk3568_hello.ko</span><br><span class="line"><span class="string">&quot;<span class="variable">$&#123;CROSS_COMPILE&#125;</span>nm&quot;</span> rk3568_hello.ko | grep -E <span class="string">&#x27;init_module|rk3568_hello_init|__this_module&#x27;</span></span><br></pre></td></tr></table></figure>
+
+<p>模块里的 <code>init_module</code> 是生成的入口符号。系统调用 <code>init_module()</code> 名字相同，它的工作是接收用户态传来的模块内容，这两个名字出现在不同的上下文。</p>
+<p>Linux 5.10 的模块加载代码在 <code>kernel/module.c</code>。两条系统调用路径都会进入 <code>load_module()</code>。加载时会按配置和策略检查签名、ELF 和版本信息，然后布置段、解析内核导出符号并完成重定位。这样 <code>struct module</code> 中的 <code>mod-&gt;init</code> 才能指向可执行的入口。</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br></pre></td><td class="code"><pre><span class="line">用户态 insmod / mini_insmod</span><br><span class="line">  → finit_module(fd, ...) 或 init_module(buf, ...)</span><br><span class="line">  → load_module()：校验、布局 ELF 段、解析符号、重定位</span><br><span class="line">  → do_init_module(mod)</span><br><span class="line">  → do_one_initcall(mod-&gt;init)</span><br><span class="line">  → rk3568_hello_init()</span><br></pre></td></tr></table></figure>
+
+<p>这就接回第 2 节的日志。<code>vermagic</code> 或符号检查失败，加载可能在执行入口之前结束。入口返回 <code>0</code> 后模块才完成正常加载。对于实际外设驱动，找到初始化日志之后，还要看设备是否匹配并成功执行 <code>probe()</code>。</p>
+<h2 id="8-进阶-7：加一个系统调用理解用户态如何进内核"><a href="#8-进阶-7：加一个系统调用理解用户态如何进内核" class="headerlink" title="8. 进阶 7：加一个系统调用理解用户态如何进内核"></a>8. 进阶 7：加一个系统调用理解用户态如何进内核</h2><p>前面的 <code>mini_insmod</code> 调的是已有系统调用。下一步可以在实验内核里加一个只返回常数的调用，沿着 ARM64 的分发路径观察参数和返回值。对于 ARM64 原生 64 位进程，系统调用号放在 <code>x8</code>，前六个参数放在 <code>x0</code> 到 <code>x5</code>。用户态通过 <code>svc #0</code> 进入内核，5.10 的 <code>do_el0_svc()</code> 读取 <code>x8</code>，按调用号查 <code>sys_call_table</code>，结果经 <code>x0</code> 返回。</p>
+<ol>
+<li>在实验内核的 <code>kernel/sys.c</code> 加入 <code>SYSCALL_DEFINE0(rk3568_note) &#123; return 3568; &#125;</code>，并在 <code>include/linux/syscalls.h</code> 加入 <code>asmlinkage long sys_rk3568_note(void);</code>。</li>
+<li>对照手头 SDK 的 ARM64 系统调用表。上游 5.10 的 <code>arch/arm64/kernel/sys.c</code> 通过 <code>asm/unistd.h</code> 使用通用的 <code>include/uapi/asm-generic/unistd.h</code>。按这个版本的写法分配实验树内未使用的调用号，定义 <code>__NR_rk3568_note</code>，用 <code>__SYSCALL(__NR_rk3568_note, sys_rk3568_note)</code> 登记，并在末尾追加编号时更新 <code>__NR_syscalls</code> 为最高编号加一。厂商树若改变了表的来源，就跟实际生效的表。</li>
+<li>编译并启动实验内核。用户态测试程序用与这份内核一致的编号调用 <code>syscall(__NR_rk3568_note)</code>，可以用新内核的导出 UAPI 头文件取得该宏。看到返回 <code>3568</code> 就能对照完整调用链。若收到 <code>ENOSYS</code>，先核对 <code>uname -r</code>、测试程序使用的编号、进程的 ABI 和生效的系统调用表。</li>
+</ol>
+<p>用实验内核的 UAPI 头文件编译下面的测试程序，再到板上执行：</p>
+<figure class="highlight c"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br></pre></td><td class="code"><pre><span class="line"><span class="meta">#<span class="keyword">define</span> _GNU_SOURCE</span></span><br><span class="line"><span class="meta">#<span class="keyword">include</span> <span class="string">&lt;asm/unistd.h&gt;</span></span></span><br><span class="line"><span class="meta">#<span class="keyword">include</span> <span class="string">&lt;stdio.h&gt;</span></span></span><br><span class="line"><span class="meta">#<span class="keyword">include</span> <span class="string">&lt;unistd.h&gt;</span></span></span><br><span class="line"></span><br><span class="line"><span class="type">int</span> <span class="title function_">main</span><span class="params">(<span class="type">void</span>)</span></span><br><span class="line">&#123;</span><br><span class="line">    <span class="type">long</span> ret = syscall(__NR_rk3568_note);</span><br><span class="line">    <span class="keyword">if</span> (ret == <span class="number">-1</span>) &#123;</span><br><span class="line">        perror(<span class="string">&quot;rk3568_note&quot;</span>);</span><br><span class="line">        <span class="keyword">return</span> <span class="number">1</span>;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    <span class="built_in">printf</span>(<span class="string">&quot;%ld\n&quot;</span>, ret);</span><br><span class="line">    <span class="keyword">return</span> ret == <span class="number">3568</span> ? <span class="number">0</span> : <span class="number">1</span>;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<h2 id="9-回到同一条-init-日志"><a href="#9-回到同一条-init-日志" class="headerlink" title="9. 回到同一条 init 日志"></a>9. 回到同一条 <code>init</code> 日志</h2><p><code>y</code> 模式由启动代码遍历链接时收集的 initcall 项，<code>m</code> 模式由用户态请求加载后经 <code>struct module</code> 找到入口。两条路径最后经过 <code>do_one_initcall()</code>，执行的都是同一个 <code>rk3568_hello_init()</code>。</p>
+<h2 id="源码与文档"><a href="#源码与文档" class="headerlink" title="源码与文档"></a>源码与文档</h2><ul>
+<li><p><a target="_blank" rel="noopener" href="https://github.com/torvalds/linux/blob/v5.10/include/linux/module.h">Linux 5.10 · module_init 与 initcall 宏</a> · <a target="_blank" rel="noopener" href="https://github.com/torvalds/linux/blob/v5.10/include/linux/init.h">init.h</a> · <a target="_blank" rel="noopener" href="https://github.com/torvalds/linux/blob/v5.10/init/main.c">启动时遍历 initcall</a></p>
+</li>
+<li><p><a target="_blank" rel="noopener" href="https://github.com/torvalds/linux/blob/v5.10/scripts/mod/modpost.c">Linux 5.10 · modpost</a> · <a target="_blank" rel="noopener" href="https://github.com/torvalds/linux/blob/v5.10/kernel/module.c">模块加载</a> · <a target="_blank" rel="noopener" href="https://github.com/torvalds/linux/blob/v5.10/arch/arm64/kernel/syscall.c">ARM64 系统调用分发</a></p>
+</li>
+<li><p><a target="_blank" rel="noopener" href="https://docs.kernel.org/kbuild/modules.html">Linux 内核文档 · Building External Modules</a></p>
+</li>
+<li><p><a target="_blank" rel="noopener" href="https://docs.kernel.org/kbuild/makefiles.html">Linux 内核文档 · Linux Kernel Makefiles</a></p>
+</li>
+<li><p><a target="_blank" rel="noopener" href="https://docs.kernel.org/kbuild/kconfig-language.html">Linux 内核文档 · Kconfig Language</a></p>
+</li>
+</ul>
+
+      </section>
+
+      
+      
+        <nav class="article-nav">
+          
+          
+            <div class="article-nav-item layout-padding">
+  <article class="card-container article-nav-card content-padding--primary soft-size--large soft-style--box">
+    
+    <div class="card-text">
+      
+        <a href="/2026/12/02/linux-userspace-api-reference/" itemprop="url">
+          <h2 class="card-text--title text-ellipsis">Linux 应用层 C 编程 API 速查：调用流程、返回值与易错点</h2>
+        </a>
+      
+      <div class="card-text--row">Older</div>
+    </div>
+  </article>
+</div>
+          
+        </nav>
+      
+
+      <section class="page-message-container layout-padding">
+        
+
+
+  
+  
+
+  
+  
+
+
+      </section>
+    </div>
+    <div class="widget-info">
+      <section class="widget-author widget-item layout-margin content-padding--primary soft-size--large soft-style--box">
+  <div class="widget-body">
+    
+      <img src="https://github.com/afterTvT.png" class="soft-size--round soft-style--box" alt="afterTvT">
+    
+    
+      <h2>afterTvT</h2>
+    
+    
+      <p>记录学习、技术与生活</p>
+    
+
+    <div class="count-box">
+      <div class="count-box--item">
+        <svg class="icon icon-article" viewBox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg">
+  <path d="M240.51564747 647.74217627h196.07203239c16.59071043 0 30.16492806-13.57421762 30.16492805-30.16492806V165.10332731c0-33.18142087-30.16492806-60.32985613-60.32985612-60.32985611H245.04038668C225.43318342 104.7734712 210.35071939 119.85593522 210.35071939 139.46313845V617.57724821c0 16.59071043 13.57421762 30.16492806 30.16492808 30.16492806z m663.62841731-452.47392089v482.63884894c0 33.18142087-27.14843525 60.32985613-60.32985612 60.32985613H180.18579134c-33.18142087 0-60.32985613-27.14843525-60.32985612-60.32985613V195.26825538c-49.77213131 0-90.49478418 40.72265287-90.49478417 90.49478417v452.4739209c0 49.77213131 40.72265287 90.49478418 90.49478417 90.49478417h286.56681657c16.59071043 0 30.16492806 13.57421762 30.16492807 30.16492807s13.57421762 30.16492806 30.16492805 30.16492806h90.49478418c16.59071043 0 30.16492806-13.57421762 30.16492805-30.16492806s13.57421762-30.16492806 30.16492807-30.16492807h286.56681657c49.77213131 0 90.49478418-40.72265287 90.49478417-90.49478417V285.76303955c0-49.77213131-40.72265287-90.49478418-90.49478417-90.49478417zM587.41232014 647.74217627h191.54729318c19.60720323 0 34.68966726-15.08246403 34.68966729-34.68966727V134.93839925c0-16.59071043-13.57421762-30.16492806-30.16492808-30.16492805H617.57724821c-30.16492806 0-60.32985613 27.14843525-60.32985612 60.32985611v452.4739209c0 16.59071043 13.57421762 30.16492806 30.16492805 30.16492806z" fill="currentColor"></path>
+</svg>
+        <span>10</span>
+      </div>
+      <div class="count-box--item">
+        <svg class="icon icon-categories" viewBox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg">
+  <path d="M900.3614811 257.09082106h-339.81629553l-67.96326003-101.9448889c-19.41807444-29.12711113-48.54518557-43.69066667-82.52681443-43.69066667H123.6385189c-53.39970333 0-97.09036999 43.69066667-97.09037113 97.09036999v582.54222222c0 53.39970333 43.69066667 97.09036999 97.09037113 97.09037002h776.7229622c53.39970333 0 97.09036999-43.69066667 97.09037113-97.09037002V354.18119104c0-53.39970333-43.69066667-97.09036999-97.09037113-97.09036998z m-97.09036999 242.72592554H220.72888889c-24.27259221 0-48.54518557-24.27259221-48.54518556-48.54518556s24.27259221-48.54518557 48.54518556-48.54518444h582.54222222c24.27259221 0 48.54518557 24.27259221 48.54518556 48.54518444s-24.27259221 48.54518557-48.54518556 48.54518556z" fill="currentColor"></path>
+</svg>
+        1
+      </div>
+      <div class="count-box--item">
+        <svg class="icon icon-tags" viewBox="0 0 1098 1024" version="1.1" xmlns="http://www.w3.org/2000/svg">
+  <path d="M283.42180005 272q0-28.38857157-20.09142843-48.48000001t-48.47999998-20.09142842-48.48000002 20.09142842-20.09142846 48.48000001 20.09142846 48.48 48.48000002 20.09142843 48.47999998-20.09142843 20.09142843-48.48zM855.0332285 580.57142843q0 28.38857157-19.81714313 48.2057147l-263.03999997 263.58857157q-20.9142853 19.81714313-48.75428534 19.81714312-28.38857157 0-48.20571468-19.81714312l-383.04-383.58857157q-20.36571468-19.81714313-34.55999999-54.10285688t-14.19428534-62.6742853l0-222.85714313q0-27.84000002 20.36571469-48.20571469t48.2057147-20.36571466l222.85714313 0q28.38857157 0 62.6742853 14.19428529t54.65142842 34.55999999l383.04000001 382.49142843q19.81714313 20.9142853 19.81714314 48.75428532zM1060.74751475 580.57142843q0 28.38857157-19.81714313 48.2057147l-263.04 263.58857157q-20.9142853 19.81714313-48.75428531 19.81714312-19.26857155 0-31.61142843-7.47428531t-28.38857159-24.13714314l251.79428534-251.7942853q19.81714313-19.81714313 19.81714308-48.20571469 0-27.84000002-19.81714308-48.75428531l-383.04000001-382.49142845q-20.36571468-20.36571468-54.65142842-34.55999999t-62.67428532-14.19428534l120 0q28.38857157 0 62.67428532 14.19428534t54.65142842 34.55999999l383.03999998 382.49142845q19.81714313 20.9142853 19.81714314 48.75428531z" fill="currentColor"></path>
+</svg>
+        29
+      </div>
+    </div>
+  </div>
+</section>
+
+      
+<section class="widet-notice widget-item layout-margin content-padding--primary soft-size--large soft-style--box">
+  <div class="widget-title">
+    <svg class="icon icon-notice" viewBox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg">
+  <path d="M512 945.02305225v28.15620663a24.27259221 24.27259221 0 0 1-24.27259221 24.27259335H394.0352a48.54518557 48.54518557 0 0 1-41.74885888-23.78714112l-110.68302222-184.47170332a132.04290333 132.04290333 0 0 1-17.47626667-48.54518557h118.4502511a200.97706667 200.97706667 0 0 1 76.21594113 14.56355556l20.38897777 133.49925888a48.54518557 48.54518557 0 0 0 36.40888888 27.67075555l16.01991111 2.91271112a24.27259221 24.27259221 0 0 1 20.38897778 25.72894889zM997.45185223 463.45481443a194.18074112 194.18074112 0 0 1-38.8361489 116.50844445 24.75804445 24.75804445 0 0 1-36.4088889 0l-34.95253333-34.95253333a24.27259221 24.27259221 0 0 1-2.91271111-30.58346667 97.09036999 97.09036999 0 0 0 0-106.79940665 24.27259221 24.27259221 0 0 1 2.91271111-30.58346666l34.95253333-34.95253334a24.75804445 24.75804445 0 0 1 18.93262223-7.28177777 26.2144 26.2144 0 0 1 17.47626667 9.70903665A194.18074112 194.18074112 0 0 1 997.45185223 463.45481443z m-194.18074112-388.36148111v776.72296335a48.54518557 48.54518557 0 0 1-48.54518556 48.54518443h-28.64165888a48.54518557 48.54518557 0 0 1-33.98163001-14.07810332l-145.63555556-143.20829668A291.27111111 291.27111111 0 0 0 342.57730333 657.63555556H172.18370333a145.63555556 145.63555556 0 0 1-145.63555556-145.63555556v-97.09036999a145.63555556 145.63555556 0 0 1 145.63555556-145.63555556h170.3936a291.27111111 291.27111111 0 0 0 206.31703779-85.43952668l145.63555555-143.20829554a48.54518557 48.54518557 0 0 1 33.98162888-14.07810446H754.72592555a48.54518557 48.54518557 0 0 1 48.54518556 48.54518555z" fill="currentColor"></path>
+</svg>
+    <span>NOTICE</span>
+  </div>
+  <div class="widget-body">
+    <p>flex-block主题部分重构，详情查看https://github.com/miiiku/flex-block</p>
+  </div>
+</section>
+
+
+      <section class="widget-categories widget-item layout-margin content-padding--primary soft-size--large soft-style--box">
+  <div class="widget-title">
+    <svg class="icon icon-categories" viewBox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg">
+  <path d="M900.3614811 257.09082106h-339.81629553l-67.96326003-101.9448889c-19.41807444-29.12711113-48.54518557-43.69066667-82.52681443-43.69066667H123.6385189c-53.39970333 0-97.09036999 43.69066667-97.09037113 97.09036999v582.54222222c0 53.39970333 43.69066667 97.09036999 97.09037113 97.09037002h776.7229622c53.39970333 0 97.09036999-43.69066667 97.09037113-97.09037002V354.18119104c0-53.39970333-43.69066667-97.09036999-97.09037113-97.09036998z m-97.09036999 242.72592554H220.72888889c-24.27259221 0-48.54518557-24.27259221-48.54518556-48.54518556s24.27259221-48.54518557 48.54518556-48.54518444h582.54222222c24.27259221 0 48.54518557 24.27259221 48.54518556 48.54518444s-24.27259221 48.54518557-48.54518556 48.54518556z" fill="currentColor"></path>
+</svg>
+      <span>CATEGORIES</span>
+  </div>
+  <div class="widget-body">
+    <ul class="categories-list">
+      
+        <li class="categories-list-item">
+          <a href="/categories/%E6%8A%80%E6%9C%AF%E7%AC%94%E8%AE%B0/">
+            技术笔记 (10)
+          </a>
+        </li>
+        
+    </ul>
+  </div>
+</section>
+
+      <section class="widget-tags widget-item  layout-margin content-padding--primary soft-size--large soft-style--box">
+  <div class="widget-title">
+    <svg class="icon icon-tags" viewBox="0 0 1098 1024" version="1.1" xmlns="http://www.w3.org/2000/svg">
+  <path d="M283.42180005 272q0-28.38857157-20.09142843-48.48000001t-48.47999998-20.09142842-48.48000002 20.09142842-20.09142846 48.48000001 20.09142846 48.48 48.48000002 20.09142843 48.47999998-20.09142843 20.09142843-48.48zM855.0332285 580.57142843q0 28.38857157-19.81714313 48.2057147l-263.03999997 263.58857157q-20.9142853 19.81714313-48.75428534 19.81714312-28.38857157 0-48.20571468-19.81714312l-383.04-383.58857157q-20.36571468-19.81714313-34.55999999-54.10285688t-14.19428534-62.6742853l0-222.85714313q0-27.84000002 20.36571469-48.20571469t48.2057147-20.36571466l222.85714313 0q28.38857157 0 62.6742853 14.19428529t54.65142842 34.55999999l383.04000001 382.49142843q19.81714313 20.9142853 19.81714314 48.75428532zM1060.74751475 580.57142843q0 28.38857157-19.81714313 48.2057147l-263.04 263.58857157q-20.9142853 19.81714313-48.75428531 19.81714312-19.26857155 0-31.61142843-7.47428531t-28.38857159-24.13714314l251.79428534-251.7942853q19.81714313-19.81714313 19.81714308-48.20571469 0-27.84000002-19.81714308-48.75428531l-383.04000001-382.49142845q-20.36571468-20.36571468-54.65142842-34.55999999t-62.67428532-14.19428534l120 0q28.38857157 0 62.67428532 14.19428534t54.65142842 34.55999999l383.03999998 382.49142845q19.81714313 20.9142853 19.81714314 48.75428531z" fill="currentColor"></path>
+</svg>
+    <span>TAGS</span>
+  </div>
+  <div class="widget-body">
+    <div class="tags-cloud">
+      <a href="/tags/C-%E8%AF%AD%E8%A8%80/" style="font-size: 10px;" class="tags-cloud-0">C 语言</a> <a href="/tags/C/" style="font-size: 10px;" class="tags-cloud-0">C++</a> <a href="/tags/CMake/" style="font-size: 10px;" class="tags-cloud-0">CMake</a> <a href="/tags/CubeMX/" style="font-size: 10px;" class="tags-cloud-0">CubeMX</a> <a href="/tags/C%E8%AF%AD%E8%A8%80/" style="font-size: 10px;" class="tags-cloud-0">C语言</a> <a href="/tags/FreeRTOS/" style="font-size: 10px;" class="tags-cloud-0">FreeRTOS</a> <a href="/tags/GCC/" style="font-size: 10px;" class="tags-cloud-0">GCC</a> <a href="/tags/GitHub-Pages/" style="font-size: 10px;" class="tags-cloud-0">GitHub Pages</a> <a href="/tags/HAL/" style="font-size: 10px;" class="tags-cloud-0">HAL</a> <a href="/tags/Hexo/" style="font-size: 10px;" class="tags-cloud-0">Hexo</a> <a href="/tags/Kbuild/" style="font-size: 10px;" class="tags-cloud-0">Kbuild</a> <a href="/tags/Linux/" style="font-size: 16.67px;" class="tags-cloud-7">Linux</a> <a href="/tags/Linux-%E9%A9%B1%E5%8A%A8/" style="font-size: 10px;" class="tags-cloud-0">Linux 驱动</a> <a href="/tags/Makefile/" style="font-size: 10px;" class="tags-cloud-0">Makefile</a> <a href="/tags/OpenCV/" style="font-size: 10px;" class="tags-cloud-0">OpenCV</a> <a href="/tags/PID/" style="font-size: 10px;" class="tags-cloud-0">PID</a> <a href="/tags/RK3568/" style="font-size: 10px;" class="tags-cloud-0">RK3568</a> <a href="/tags/RTOS/" style="font-size: 10px;" class="tags-cloud-0">RTOS</a> <a href="/tags/STM32/" style="font-size: 16.67px;" class="tags-cloud-7">STM32</a> <a href="/tags/Ubuntu/" style="font-size: 10px;" class="tags-cloud-0">Ubuntu</a> <a href="/tags/%E5%8D%9A%E5%AE%A2%E6%90%AD%E5%BB%BA/" style="font-size: 10px;" class="tags-cloud-0">博客搭建</a> <a href="/tags/%E5%8D%A1%E5%B0%94%E6%9B%BC%E6%BB%A4%E6%B3%A2/" style="font-size: 10px;" class="tags-cloud-0">卡尔曼滤波</a> <a href="/tags/%E5%91%BD%E4%BB%A4%E8%A1%8C/" style="font-size: 10px;" class="tags-cloud-0">命令行</a> <a href="/tags/%E5%B5%8C%E5%85%A5%E5%BC%8F/" style="font-size: 20px;" class="tags-cloud-10">嵌入式</a> <a href="/tags/%E5%B5%8C%E5%85%A5%E5%BC%8F-Linux/" style="font-size: 10px;" class="tags-cloud-0">嵌入式 Linux</a> <a href="/tags/%E6%8E%A7%E5%88%B6%E7%AE%97%E6%B3%95/" style="font-size: 13.33px;" class="tags-cloud-3">控制算法</a> <a href="/tags/%E7%B3%BB%E7%BB%9F%E7%BC%96%E7%A8%8B/" style="font-size: 10px;" class="tags-cloud-0">系统编程</a> <a href="/tags/%E8%AE%A1%E7%AE%97%E6%9C%BA%E8%A7%86%E8%A7%89/" style="font-size: 10px;" class="tags-cloud-0">计算机视觉</a> <a href="/tags/%E9%80%9A%E4%BF%A1%E5%8D%8F%E8%AE%AE/" style="font-size: 10px;" class="tags-cloud-0">通信协议</a>
+    </div>
+  </div>
+</section>
+    </div>
+  </article>
+</div>
+
+
+    <!-- footer container -->
+<footer id="footer" class="footer">
+  <div class="footer-container">
+    
+    <div class="social-icons">
+      
+        
+      
+        
+      
+        
+      
+        
+          <a href="https://github.com/afterTvT" class="soft-size--primary soft-style--box" target="_blank" rel="noopener noreferrer">
+            <svg class="icon icon-github" viewBox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg">
+  <path d="M64.6 512c0 195.6 125.4 361.9 300.1 422.9 23.5 5.9 19.9-10.8 19.9-22.2v-77.6c-135.8 15.9-141.3-74-150.5-89-18.5-31.5-61.9-39.5-49-54.5 31-15.9 62.5 4 98.9 58 26.4 39.1 77.9 32.5 104.1 26 5.7-23.5 17.9-44.5 34.7-60.9-140.7-25.2-199.4-111.1-199.4-213.3 0-49.5 16.4-95.1 48.4-131.8-20.4-60.6 1.9-112.4 4.9-120.1 58.2-5.2 118.5 41.6 123.3 45.3 33.1-8.9 70.8-13.7 112.9-13.7 42.4 0 80.3 4.9 113.5 13.9 11.3-8.6 67.3-48.8 121.4-43.9 2.9 7.7 24.7 58.3 5.5 118.1 32.5 36.8 49 82.8 49 132.4 0 102.3-59 188.3-200.2 213.2 23.5 23.3 38.1 55.5 38.1 91.1v112.7c0.8 9 0 17.9 15.1 17.9C832.7 877 960.4 709.4 960.4 512.1c0-247.5-200.6-447.9-447.9-447.9C265 64.1 64.6 264.5 64.6 512z"></path>
+</svg>
+          </a>
+        
+      
+        
+      
+    </div>
+     
+    <p>&copy; 2026 <a href="/" target="_blank">afterTvT</a></p>
+
+    
+
+    <p>Powered by <a href="https://hexo.io" target="_blank" rel="noopener noreferrer">Hexo</a> Theme - <a href="https://github.com/miiiku/flex-block" target="_blank" rel="noopener noreferrer author">flex-block</a></p>
+
+    <p>
+      <a href="javascript:;" id="theme-light">🌞 浅色</a>
+      <a href="javascript:;" id="theme-dark">🌛 深色</a>
+      <a href="javascript:;" id="theme-auto">🤖️ 自动</a>
+    </p>
+  </div>
+</footer>
+  </div>
+
+  <div class="back-to-top-fixed soft-size--round soft-style--box">
+    <svg class="icon icon-back-to-top" viewBox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg">
+      <path d="M725.333333 426.666667c-12.8 0-21.333333-4.266667-29.866667-12.8l-213.333333-213.333333c-17.066667-17.066667-17.066667-42.666667 0-59.733333s42.666667-17.066667 59.733333 0l213.333333 213.333333c17.066667 17.066667 17.066667 42.666667 0 59.733333C746.666667 422.4 738.133333 426.666667 725.333333 426.666667z"></path>
+      <path d="M298.666667 426.666667c-12.8 0-21.333333-4.266667-29.866667-12.8-17.066667-17.066667-17.066667-42.666667 0-59.733333l213.333333-213.333333c17.066667-17.066667 42.666667-17.066667 59.733333 0s17.066667 42.666667 0 59.733333l-213.333333 213.333333C320 422.4 311.466667 426.666667 298.666667 426.666667z"></path>
+      <path d="M512 896c-25.6 0-42.666667-17.066667-42.666667-42.666667L469.333333 170.666667c0-25.6 17.066667-42.666667 42.666667-42.666667s42.666667 17.066667 42.666667 42.666667l0 682.666667C554.666667 878.933333 537.6 896 512 896z"></path>
+    </svg>
+  </div>
+
+  
+  
+
+
+
+
+
+
+
+
+<!-- copy button  -->
+<script src="https://cdn.jsdelivr.net/npm/clipboard@2.0.11/dist/clipboard.min.js"></script>
+
+<!-- https://clipboardjs.com/ -->
+
+
+
+
+
+
+
+
+
+
+  
+
+
+  
+
+
+  
+
+
+
+
+<script src="/js/script.js"></script>
+
+
+  
+  <!-- 尾部用户自定义相关内容 -->
+</body>
+</html>
