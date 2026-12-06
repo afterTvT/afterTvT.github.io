@@ -1138,21 +1138,6 @@ html.show-mobile-nav .navbar-list {
   margin: 16px 0;
   color: var(--theme-text-low);
 }
-.markdown-body .article-toc {
-  overflow-wrap: anywhere;
-}
-.markdown-body .article-toc summary:focus-visible {
-  outline: 2px solid currentColor;
-  outline-offset: -3px;
-}
-.markdown-body .article-toc ol {
-  list-style: none;
-  padding-left: 1em;
-}
-.markdown-body .article-toc nav > ol {
-  margin: 0;
-  padding-left: 0;
-}
 .content-container.article-list {
   display: flex;
   flex-wrap: wrap;
@@ -1350,6 +1335,78 @@ html.show-mobile-nav .navbar-list {
   }
   .content-container.post-container .widget-info {
     display: none;
+  }
+}
+.content-container.post-container .article-sidebar {
+  top: 16px;
+}
+@media screen and (max-width: 767px) {
+  .content-container.post-container .article-sidebar {
+    display: block;
+    position: static;
+    width: 0;
+    min-width: 0;
+  }
+  .content-container.post-container .article-sidebar > :not(.article-toc) {
+    display: none;
+  }
+}
+.article-toc {
+  color: var(--theme-text-stress);
+  background-color: var(--theme-bg-primary);
+  border: 1px solid var(--theme-border-primary);
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+  summary: focus-visible,;
+}
+.article-toc summary {
+  padding: 12px 16px;
+  cursor: pointer;
+  font-weight: bold;
+}
+.article-toc nav {
+  max-height: 50vh;
+  max-height: 50dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-top: 1px solid var(--theme-border-primary);
+  padding: 8px 12px;
+  scrollbar-width: thin;
+}
+.article-toc nav::-webkit-scrollbar {
+  display: block;
+  width: 8px;
+}
+.article-toc .toc-child {
+  padding-left: 14px;
+}
+.article-toc .toc-link {
+  display: block;
+  padding: 6px 4px;
+  line-height: 1.5;
+}
+.article-toc .toc-link:hover {
+  text-decoration: underline;
+}
+.article-toc .toc-link:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+@media screen and (max-width: 767px) {
+  .article-toc {
+    position: fixed;
+    z-index: 20;
+    right: 12px;
+    bottom: 112px;
+    margin: 0;
+    width: max-content;
+    max-width: calc(100% - 24px);
+  }
+  .article-toc[open] {
+    width: 320px;
+  }
+  .article-toc .toc-link {
+    padding-block: 8px;
   }
 }
 .ubuntu-reference-site {

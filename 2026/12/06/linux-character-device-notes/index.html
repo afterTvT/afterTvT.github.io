@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head><!-- hexo injector head_begin start --><script>if (!window.localStorage.getItem("theme")) { document.documentElement.classList.add("theme-light"); }</script><!-- hexo injector head_begin end -->
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="X-UA-Compatible" content="ie=edge">
+  <meta name="theme-color" content="#3367D6"/>
+  <link rel="apple-touch-icon" href="/icons-192.png">
+  <link rel="manifest" href="/manifest.json">
+  
+  <meta name="generator" content="Hexo 8.1.2">
+
+  
+    <meta name="description" content="记录学习、技术与生活">
+  
+
+  
+
+  
+    <meta name="author" content="afterTvT">
+  
+
+  
+
+  
+
+  <title>Linux 字符设备学习笔记：从 cdev 到 miscdevice | afterTvT 的博客</title>
+
+  
+
+  
+    <link rel="shortcut icon" href="/images/site-logo.jpg">
+  
+
+  
+
+  
+
+  
+
+  
+<link rel="stylesheet" href="/css/style.css">
+
+</head>
+<body>
+  <div class="root-container">
+    
+<!-- header container -->
+<header class="header-container post">
+  
+    <div class="post-image" style="background-image: url(/images/flexblock-anime-banner.jpg)"></div>
+  
+
+  <!-- navbar -->
+<nav class="navbar">
+  <div class="navbar-content">
+    <!-- logo -->
+    <div class="navbar-logo">
+      <a href="/">
+        
+          afterTvT 的博客
+        
+      </a>
+    </div>
+    <!-- link -->
+    <div class="navbar-link">
+      <div class="navbar-btn">
+        <div></div>
+        <div></div>
+        <div></div>
+      </div>
+      <ul class="navbar-list">
+        
+          <li class="navbar-list-item"><a href="/">首页</a></li>
+        
+          <li class="navbar-list-item"><a href="/archives">归档</a></li>
+        
+          <li class="navbar-list-item"><a href="/links">友链</a></li>
+        
+          <li class="navbar-list-item"><a href="/about">关于</a></li>
+        
+      </ul>
+    </div>
+  </div>
+</nav>
+
+  
+  
+
+  
+  
+
+  
+  
+
+  
+  
+
+  
+  
+    <div class="header-content">
+      <div class="post-text layout-block">
+        <div class="layout-margin">
+          <h1 class="title-wrap">Linux 字符设备学习笔记：从 cdev 到 miscdevice</h1>
+          <h2 class="title-sub-wrap">
+            <strong>afterTvT</strong>
+            <span>发布于</span>
+            <time  class="article-date" datetime="2026-12-05T16:00:00.000Z" itemprop="datePublished">2026-12-06</time>
+          </h2>
+          
+          
+          <ul class="wrap-list dark">
+  
+    <li><a href="/categories/%E6%8A%80%E6%9C%AF%E7%AC%94%E8%AE%B0/">📒 技术笔记</a></li>
+    
+</ul>
+          <ul class="wrap-list dark">
+  
+    <li><a href="/tags/Linux-%E9%A9%B1%E5%8A%A8/">🏷️ Linux 驱动</a></li>
+  
+    <li><a href="/tags/%E5%B5%8C%E5%85%A5%E5%BC%8F-Linux/">🏷️ 嵌入式 Linux</a></li>
+  
+    <li><a href="/tags/%E5%AD%97%E7%AC%A6%E8%AE%BE%E5%A4%87/">🏷️ 字符设备</a></li>
+  
+    <li><a href="/tags/Kbuild/">🏷️ Kbuild</a></li>
+  
+</ul>
+        </div>
+      </div>
+    </div>
+  
+
+  
+  
+  
+</header>
+
+
+    <!-- 文章 -->
+
+<!-- 文章内容 -->
+<div class="body-container">
+  <article class="content-container layout-block post-container">
+    <div class="article-info">
+      
+      
+      
+      
+      <section class="article-entry markdown-body layout-margin content-padding--large soft-size--large soft-style--box">
+        <p>在用户态对 <code>/dev/char_demo</code> 执行 <code>open()</code>、<code>read()</code> 和 <code>write()</code> 时，内核怎样找到对应的驱动函数？这次用一个无需外接硬件的实验来追这条路径。先向设备写入一行文字，再打开设备把它读出来。先用 <code>cdev</code> 手动完成注册，再用 <code>miscdevice</code> 实现同样的读写。</p>
+<span id="more"></span>
+
+<h2 id="1-用户程序怎样调用驱动"><a href="#1-用户程序怎样调用驱动" class="headerlink" title="1. 用户程序怎样调用驱动"></a>1. 用户程序怎样调用驱动</h2><p>以 <code>open(&quot;/dev/char_demo&quot;, O_RDWR)</code> 为例。VFS 查到字符设备节点后，通过节点里的主、次设备号找到已注册的字符设备，并把驱动的 <code>file_operations</code> 接到这次打开对应的 <code>struct file</code> 上。应用拿到文件描述符 <code>fd</code> 后，后续读写沿用这张操作表。</p>
+<table>
+<thead>
+<tr>
+<th>用户态操作</th>
+<th>驱动回调</th>
+<th>回调的职责</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>open(path, flags)</code></td>
+<td><code>.open</code></td>
+<td>初始化本次打开的状态，通常会设置 <code>file-&gt;private_data</code></td>
+</tr>
+<tr>
+<td><code>read(fd, buf, count)</code></td>
+<td><code>.read</code></td>
+<td>向用户缓冲区返回数据，返回实际读取的字节数</td>
+</tr>
+<tr>
+<td><code>write(fd, buf, count)</code></td>
+<td><code>.write</code></td>
+<td>从用户缓冲区接收数据，返回实际接受的字节数</td>
+</tr>
+<tr>
+<td><code>close(fd)</code></td>
+<td><code>.release</code></td>
+<td>在最后一个指向该打开文件的引用释放时清理私有状态</td>
+</tr>
+</tbody></table>
+<p>思维导图中的 <code>close</code> 对应驱动里的 <code>.release</code>。例如，<code>dup()</code> 出来的两个描述符共享同一个 <code>struct file</code>。关闭其中一个时，只要另一个还引用它，驱动就不会因此调用 <code>.release</code>。</p>
+<h2 id="2-注册普通字符设备"><a href="#2-注册普通字符设备" class="headerlink" title="2. 注册普通字符设备"></a>2. 注册普通字符设备</h2><h3 id="2-1-分配设备号"><a href="#2-1-分配设备号" class="headerlink" title="2.1 分配设备号"></a>2.1 分配设备号</h3><p><code>dev_t</code> 保存主设备号和次设备号。主设备号用于标识一组设备号，驱动可以用次设备号区分实例。内核通过整对设备号及注册的范围匹配 <code>cdev</code>。</p>
+<table>
+<thead>
+<tr>
+<th>接口或宏</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>alloc_chrdev_region(&amp;dev, 0, 1, &quot;char_demo&quot;)</code></td>
+<td>动态申请一个设备号，成功后通过 <code>dev</code> 返回，从次设备号 0 开始</td>
+</tr>
+<tr>
+<td><code>register_chrdev_region(dev, count, name)</code></td>
+<td>已知需要占用的起始设备号时，申请从 <code>dev</code> 开始的 <code>count</code> 个设备号</td>
+</tr>
+<tr>
+<td><code>MKDEV(major, minor)</code></td>
+<td>把主、次设备号合成一个 <code>dev_t</code>，常用于指定起始设备号</td>
+</tr>
+<tr>
+<td><code>MAJOR(dev)</code> &#x2F; <code>MINOR(dev)</code></td>
+<td>分别取出主、次设备号，排查设备节点时会用到</td>
+</tr>
+</tbody></table>
+<p>两种申请方式成功都返回 <code>0</code>，失败返回负错误码。固定号可能已被占用，实验里优先用动态分配，实际拿到的主设备号以系统输出为准。</p>
+<h3 id="2-2-初始化并添加-cdev"><a href="#2-2-初始化并添加-cdev" class="headerlink" title="2.2 初始化并添加 cdev"></a>2.2 初始化并添加 cdev</h3><p><code>cdev_init(&amp;demo_cdev, &amp;demo_fops)</code> 把操作表关联到 <code>cdev</code>，随后用 <code>cdev_add(&amp;demo_cdev, dev, count)</code> 把它注册到设备号范围。<code>cdev_add()</code> 成功后，系统上已经存在的对应节点就可能被打开。因此操作表和回调会访问的状态都要提前准备好。</p>
+<p>这三步各管一件事。申请设备号是占用编号，<code>cdev_add()</code> 是把编号接到驱动回调，创建设备节点是给用户程序一个可打开的路径。</p>
+<h2 id="3-构建-file-operations"><a href="#3-构建-file-operations" class="headerlink" title="3. 构建 file_operations"></a>3. 构建 file_operations</h2><h3 id="3-1-open-和私有数据"><a href="#3-1-open-和私有数据" class="headerlink" title="3.1 open 和私有数据"></a>3.1 open 和私有数据</h3><p><code>.open</code> 的参数里有 <code>struct inode *</code> 和 <code>struct file *</code>。单设备示例可以直接把缓冲区的地址赋给 <code>file-&gt;private_data</code>，之后的读写从这里取回它。多个设备实例各自内嵌 <code>struct cdev</code> 时，可以在 <code>.open</code> 中用 <code>container_of(inode-&gt;i_cdev, ...)</code> 找回所在的设备对象。</p>
+<p>本例中每个模块内的多次打开共享同一份数据，单独打开得到的 <code>struct file</code> 有各自的读取位置。<code>.release</code> 清掉指针即可，缓冲区的存储期由模块管理。操作表的 <code>.owner = THIS_MODULE</code> 让打开文件持有模块引用。</p>
+<h3 id="3-2-read-和-copy-to-user"><a href="#3-2-read-和-copy-to-user" class="headerlink" title="3.2 read 和 copy_to_user"></a>3.2 read 和 copy_to_user</h3><p><code>.read</code> 根据 <code>*ppos</code> 找到起点，把请求的字节数限制在缓冲区剩余的有效数据范围内，再调用 <code>copy_to_user(用户地址, 内核地址, 长度)</code>。这个接口返回<strong>未复制的字节数</strong>。如果只复制了一部分，示例返回已复制的字节数，并按这个值更新 <code>*ppos</code>。如果应复制数据却一个字节也没复制，返回 <code>-EFAULT</code>。</p>
+<p>当 <code>*ppos</code> 已经到达数据末尾时，返回 <code>0</code> 表示 EOF。<code>cat</code> 会一直读到这个返回值，所以漏掉更新偏移或 EOF 判断时，它可能反复打印同一段数据。零长度读取也直接返回 <code>0</code>。</p>
+<h3 id="3-3-write-和-copy-from-user"><a href="#3-3-write-和-copy-from-user" class="headerlink" title="3.3 write 和 copy_from_user"></a>3.3 write 和 copy_from_user</h3><p><code>.write</code> 调用 <code>copy_from_user(内核地址, 用户地址, 长度)</code> 取数据。示例先复制到临时数组，复制完整后才持有互斥锁更新共享缓冲区，避免一次失败的写入覆盖原数据。</p>
+<p>每次成功写入会替换整个有效内容，单次最多 256 字节，超过则返回 <code>-EMSGSIZE</code>。零长度写入返回 <code>0</code>，保留原数据。写入以字节长度为准，支持含有 <code>\0</code> 的内容。示例把写入视为一次整体替换，因此写回调忽略 <code>*ppos</code>。要从新内容的开头读，重新打开设备即可。<code>nonseekable_open()</code> 用于关闭定位读写接口。</p>
+<h2 id="4-生成设备节点"><a href="#4-生成设备节点" class="headerlink" title="4. 生成设备节点"></a>4. 生成设备节点</h2><h3 id="4-1-用-class-create-和-device-create"><a href="#4-1-用-class-create-和-device-create" class="headerlink" title="4.1 用 class_create 和 device_create"></a>4.1 用 class_create 和 device_create</h3><p><code>class_create()</code> 注册设备类，<code>device_create()</code> 带着 <code>dev_t</code> 注册类下的设备。可以用 <code>cat /sys/class/char_demo/char_demo/dev</code> 查看内核为设备公布的主、次设备号。常见 Linux 系统由挂载在 <code>/dev</code> 的 devtmpfs 创建设备节点，udev 等设备管理程序可以在此基础上管理权限和链接。</p>
+<p>上游 Linux 6.4 起，<code>class_create()</code> 使用 <code>class_create(name)</code>。较早的内核通常使用 <code>class_create(THIS_MODULE, name)</code>。文末包含两个版本的写法。使用厂商移植的内核时，以目标内核头文件中的声明为准。<code>class_create()</code> 和 <code>device_create()</code> 失败时返回错误指针，代码用 <code>IS_ERR()</code> 判断，再用 <code>PTR_ERR()</code> 取得错误码。</p>
+<h3 id="4-2-用-mknod-手动创建设备节点"><a href="#4-2-用-mknod-手动创建设备节点" class="headerlink" title="4.2 用 mknod 手动创建设备节点"></a>4.2 用 mknod 手动创建设备节点</h3><p>如果模块已加载且 sysfs 中能看到设备，但 <code>/dev/char_demo</code> 没有自动出现，可以直接用实际设备号创建一个节点。<code>mknod</code> 的 <code>c</code> 表示字符设备。</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line">IFS=: <span class="built_in">read</span> -r major minor &lt; /sys/class/char_demo/char_demo/dev</span><br><span class="line"><span class="built_in">sudo</span> <span class="built_in">mknod</span> -m 600 /dev/char_demo c <span class="string">&quot;`major&quot;</span> <span class="string">&quot;`minor&quot;</span></span><br><span class="line"><span class="built_in">ls</span> -l /dev/char_demo</span><br></pre></td></tr></table></figure>
+
+<p>手动创建的节点在实验结束后要手动删除。动态分配的主设备号在下次加载时可能变化，重新创建节点前要再读一遍设备号。</p>
+<h2 id="5-普通字符设备的卸载和失败回滚"><a href="#5-普通字符设备的卸载和失败回滚" class="headerlink" title="5. 普通字符设备的卸载和失败回滚"></a>5. 普通字符设备的卸载和失败回滚</h2><p>按资源取得的反序释放。卸载时，<code>device_destroy()</code> → <code>class_destroy()</code> → <code>cdev_del()</code> → <code>unregister_chrdev_region()</code>。初始化中途失败时，只释放已经成功取得的资源。</p>
+<table>
+<thead>
+<tr>
+<th>失败位置</th>
+<th>此时需要回收的资源</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>alloc_chrdev_region()</code></td>
+<td>直接返回错误码</td>
+</tr>
+<tr>
+<td><code>cdev_add()</code></td>
+<td>注销已申请的设备号</td>
+</tr>
+<tr>
+<td><code>class_create()</code></td>
+<td>删除 <code>cdev</code>，注销设备号</td>
+</tr>
+<tr>
+<td><code>device_create()</code></td>
+<td>销毁 class，删除 <code>cdev</code>，注销设备号</td>
+</tr>
+</tbody></table>
+<p><code>cdev_del()</code> 阻止后续通过对应设备号打开这个 <code>cdev</code>。已经打开的文件可能继续使用原来的回调。本例把缓冲区保留到模块实际退出，打开文件持有的模块引用会阻止普通卸载。</p>
+<h2 id="6-杂项设备-miscdevice"><a href="#6-杂项设备-miscdevice" class="headerlink" title="6. 杂项设备 miscdevice"></a>6. 杂项设备 miscdevice</h2><h3 id="6-1-配置并注册杂项设备"><a href="#6-1-配置并注册杂项设备" class="headerlink" title="6.1 配置并注册杂项设备"></a>6.1 配置并注册杂项设备</h3><p>misc 仍是字符设备。内核的 misc 子系统共用主设备号 <code>10</code>，通过次设备号区分各个设备。做单节点的小驱动时，可以把设备号、公共 <code>cdev</code> 入口和设备模型的注册交给这个子系统。</p>
+<table>
+<thead>
+<tr>
+<th><code>struct miscdevice</code> 字段</th>
+<th>示例取值</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>.minor</code></td>
+<td><code>MISC_DYNAMIC_MINOR</code></td>
+<td>让 misc 子系统分配可用的次设备号</td>
+</tr>
+<tr>
+<td><code>.name</code></td>
+<td><code>&quot;misc_demo&quot;</code></td>
+<td>通常对应 <code>/dev/misc_demo</code> 和 <code>/sys/class/misc/misc_demo/</code></td>
+</tr>
+<tr>
+<td><code>.fops</code></td>
+<td><code>&amp;demo_fops</code></td>
+<td>指向本设备自己的操作表</td>
+</tr>
+</tbody></table>
+<p>准备好结构体后调用 <code>misc_register(&amp;demo_miscdev)</code>，成功返回 <code>0</code>。可用 <code>cat /proc/misc</code> 查看 misc 设备的次设备号和名称。设备注册期间，传给 <code>misc_register()</code> 的结构体必须一直有效，本例把它定义为静态变量。</p>
+<h3 id="6-2-misc-的操作表和卸载"><a href="#6-2-misc-的操作表和卸载" class="headerlink" title="6.2 misc 的操作表和卸载"></a>6.2 misc 的操作表和卸载</h3><p><code>read</code>、<code>write</code>、<code>open</code>、<code>release</code> 的接口与普通字符设备相同。misc 核心在调用驱动的 <code>.open</code> 前，将 <code>file-&gt;private_data</code> 设为对应的 <code>struct miscdevice *</code>，需要时可从这里取到设备对象。本例的 <code>.open</code> 把它改成共享缓冲区的地址，后续读写就可以直接取缓冲区。卸载时调用 <code>misc_deregister(&amp;demo_miscdev)</code>。</p>
+<p>相关内核文档见 <a target="_blank" rel="noopener" href="https://docs.kernel.org/driver-api/misc_devices.html">Miscellaneous Devices</a>。</p>
+<h2 id="7-编译与读写验证"><a href="#7-编译与读写验证" class="headerlink" title="7. 编译与读写验证"></a>7. 编译与读写验证</h2><p>在 Linux 实验机上，把文末的两个 C 文件和 <code>Makefile</code> 放在同一目录。需要有当前内核对应的构建目录，以及编译外部模块所需的工具链。下面在目标机本机编译。给 RK3568 交叉编译时，要把 <code>KDIR</code> 指向板上内核对应的构建目录，并传入 <code>ARCH=arm64</code> 和 SDK 的 <code>CROSS_COMPILE</code>。构建目录的选择见 <a href="/2026/12/04/rk3568-linux-driver-build/">RK3568 Linux 驱动编译笔记</a> 和 <a target="_blank" rel="noopener" href="https://docs.kernel.org/kbuild/modules.html">Building External Modules</a>。</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line">make</span><br><span class="line"><span class="built_in">sudo</span> insmod ./char_demo.ko</span><br><span class="line"><span class="built_in">sudo</span> insmod ./misc_demo.ko</span><br><span class="line"><span class="built_in">ls</span> -l /dev/char_demo /dev/misc_demo</span><br></pre></td></tr></table></figure>
+
+<p>分别写入再读出，预期各输出一行，随后 <code>cat</code> 在读到 EOF 时退出。<code>tee</code> 由 <code>sudo</code> 启动，能以相应权限打开设备节点。</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line"><span class="built_in">printf</span> <span class="string">&#x27;hello cdev\n&#x27;</span> | <span class="built_in">sudo</span> <span class="built_in">tee</span> /dev/char_demo &gt;/dev/null</span><br><span class="line"><span class="built_in">printf</span> <span class="string">&#x27;hello misc\n&#x27;</span> | <span class="built_in">sudo</span> <span class="built_in">tee</span> /dev/misc_demo &gt;/dev/null</span><br><span class="line"><span class="built_in">sudo</span> <span class="built_in">cat</span> /dev/char_demo</span><br><span class="line"><span class="built_in">sudo</span> <span class="built_in">cat</span> /dev/misc_demo</span><br></pre></td></tr></table></figure>
+
+<p>另开一次读取可以再次读出同样的内容。两份模块各有自己的缓冲区，所以向 <code>misc_demo</code> 写入不会改变 <code>char_demo</code> 的输出。要从 sysfs 对照设备号，可以执行 <code>cat /sys/class/char_demo/char_demo/dev /sys/class/misc/misc_demo/dev</code>。实验结束后卸载模块。</p>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line"><span class="built_in">sudo</span> rmmod misc_demo</span><br><span class="line"><span class="built_in">sudo</span> rmmod char_demo</span><br></pre></td></tr></table></figure>
+
+<h2 id="8-完整驱动框架代码"><a href="#8-完整驱动框架代码" class="headerlink" title="8. 完整驱动框架代码"></a>8. 完整驱动框架代码</h2><h3 id="8-1-普通字符设备-char-demo-c"><a href="#8-1-普通字符设备-char-demo-c" class="headerlink" title="8.1 普通字符设备 char_demo.c"></a>8.1 普通字符设备 char_demo.c</h3><figure class="highlight c"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br><span class="line">32</span><br><span class="line">33</span><br><span class="line">34</span><br><span class="line">35</span><br><span class="line">36</span><br><span class="line">37</span><br><span class="line">38</span><br><span class="line">39</span><br><span class="line">40</span><br><span class="line">41</span><br><span class="line">42</span><br><span class="line">43</span><br><span class="line">44</span><br><span class="line">45</span><br><span class="line">46</span><br><span class="line">47</span><br><span class="line">48</span><br><span class="line">49</span><br><span class="line">50</span><br><span class="line">51</span><br><span class="line">52</span><br><span class="line">53</span><br><span class="line">54</span><br><span class="line">55</span><br><span class="line">56</span><br><span class="line">57</span><br><span class="line">58</span><br><span class="line">59</span><br><span class="line">60</span><br><span class="line">61</span><br><span class="line">62</span><br><span class="line">63</span><br><span class="line">64</span><br><span class="line">65</span><br><span class="line">66</span><br><span class="line">67</span><br><span class="line">68</span><br><span class="line">69</span><br><span class="line">70</span><br><span class="line">71</span><br><span class="line">72</span><br><span class="line">73</span><br><span class="line">74</span><br><span class="line">75</span><br><span class="line">76</span><br><span class="line">77</span><br><span class="line">78</span><br><span class="line">79</span><br><span class="line">80</span><br><span class="line">81</span><br><span class="line">82</span><br><span class="line">83</span><br><span class="line">84</span><br><span class="line">85</span><br><span class="line">86</span><br><span class="line">87</span><br><span class="line">88</span><br><span class="line">89</span><br><span class="line">90</span><br><span class="line">91</span><br><span class="line">92</span><br><span class="line">93</span><br><span class="line">94</span><br><span class="line">95</span><br><span class="line">96</span><br><span class="line">97</span><br><span class="line">98</span><br><span class="line">99</span><br><span class="line">100</span><br><span class="line">101</span><br><span class="line">102</span><br><span class="line">103</span><br><span class="line">104</span><br><span class="line">105</span><br><span class="line">106</span><br><span class="line">107</span><br><span class="line">108</span><br><span class="line">109</span><br><span class="line">110</span><br><span class="line">111</span><br><span class="line">112</span><br><span class="line">113</span><br><span class="line">114</span><br><span class="line">115</span><br><span class="line">116</span><br><span class="line">117</span><br><span class="line">118</span><br><span class="line">119</span><br><span class="line">120</span><br><span class="line">121</span><br><span class="line">122</span><br><span class="line">123</span><br><span class="line">124</span><br><span class="line">125</span><br><span class="line">126</span><br><span class="line">127</span><br><span class="line">128</span><br><span class="line">129</span><br><span class="line">130</span><br><span class="line">131</span><br><span class="line">132</span><br><span class="line">133</span><br><span class="line">134</span><br><span class="line">135</span><br><span class="line">136</span><br><span class="line">137</span><br><span class="line">138</span><br><span class="line">139</span><br><span class="line">140</span><br><span class="line">141</span><br><span class="line">142</span><br><span class="line">143</span><br><span class="line">144</span><br><span class="line">145</span><br><span class="line">146</span><br><span class="line">147</span><br><span class="line">148</span><br><span class="line">149</span><br><span class="line">150</span><br><span class="line">151</span><br></pre></td><td class="code"><pre><span class="line"><span class="meta">#<span class="keyword">include</span> <span class="string">&lt;linux/cdev.h&gt;</span></span></span><br><span class="line"><span class="meta">#<span class="keyword">include</span> <span class="string">&lt;linux/device.h&gt;</span></span></span><br><span class="line"><span class="meta">#<span class="keyword">include</span> <span class="string">&lt;linux/err.h&gt;</span></span></span><br><span class="line"><span class="meta">#<span class="keyword">include</span> <span class="string">&lt;linux/fs.h&gt;</span></span></span><br><span class="line"><span class="meta">#<span class="keyword">include</span> <span class="string">&lt;linux/init.h&gt;</span></span></span><br><span class="line"><span class="meta">#<span class="keyword">include</span> <span class="string">&lt;linux/kernel.h&gt;</span></span></span><br><span class="line"><span class="meta">#<span class="keyword">include</span> <span class="string">&lt;linux/module.h&gt;</span></span></span><br><span class="line"><span class="meta">#<span class="keyword">include</span> <span class="string">&lt;linux/mutex.h&gt;</span></span></span><br><span class="line"><span class="meta">#<span class="keyword">include</span> <span class="string">&lt;linux/string.h&gt;</span></span></span><br><span class="line"><span class="meta">#<span class="keyword">include</span> <span class="string">&lt;linux/uaccess.h&gt;</span></span></span><br><span class="line"><span class="meta">#<span class="keyword">include</span> <span class="string">&lt;linux/version.h&gt;</span></span></span><br><span class="line"></span><br><span class="line"><span class="meta">#<span class="keyword">define</span> DEMO_NAME <span class="string">&quot;char_demo&quot;</span></span></span><br><span class="line"><span class="meta">#<span class="keyword">define</span> DEMO_COUNT 1</span></span><br><span class="line"></span><br><span class="line"><span class="type">static</span> <span class="type">dev_t</span> demo_dev;</span><br><span class="line"><span class="type">static</span> <span class="class"><span class="keyword">struct</span> <span class="title">cdev</span> <span class="title">demo_cdev</span>;</span></span><br><span class="line"><span class="type">static</span> <span class="class"><span class="keyword">struct</span> <span class="keyword">class</span> *<span class="title">demo_class</span>;</span></span><br><span class="line"></span><br><span class="line"><span class="meta">#<span class="keyword">define</span> DEMO_CAPACITY 256</span></span><br><span class="line"></span><br><span class="line"><span class="class"><span class="keyword">struct</span> <span class="title">demo_buffer</span> &#123;</span></span><br><span class="line">    <span class="class"><span class="keyword">struct</span> <span class="title">mutex</span> <span class="title">lock</span>;</span></span><br><span class="line">    <span class="type">char</span> data[DEMO_CAPACITY];</span><br><span class="line">    <span class="type">size_t</span> len;</span><br><span class="line">&#125;;</span><br><span class="line"></span><br><span class="line"><span class="type">static</span> <span class="class"><span class="keyword">struct</span> <span class="title">demo_buffer</span> <span class="title">storage</span> =</span> &#123;</span><br><span class="line">    .lock = __MUTEX_INITIALIZER(storage.lock),</span><br><span class="line">&#125;;</span><br><span class="line"></span><br><span class="line"><span class="type">static</span> <span class="type">int</span> <span class="title function_">demo_open</span><span class="params">(<span class="keyword">struct</span> inode *inode, <span class="keyword">struct</span> file *file)</span></span><br><span class="line">&#123;</span><br><span class="line">    file-&gt;private_data = &amp;storage;</span><br><span class="line">    <span class="keyword">return</span> nonseekable_open(inode, file);</span><br><span class="line">&#125;</span><br><span class="line"></span><br><span class="line"><span class="type">static</span> <span class="type">ssize_t</span> <span class="title function_">demo_read</span><span class="params">(<span class="keyword">struct</span> file *file, <span class="type">char</span> __user *buf,</span></span><br><span class="line"><span class="params">                         <span class="type">size_t</span> count, <span class="type">loff_t</span> *ppos)</span></span><br><span class="line">&#123;</span><br><span class="line">    <span class="class"><span class="keyword">struct</span> <span class="title">demo_buffer</span> *<span class="title">store</span> =</span> file-&gt;private_data;</span><br><span class="line">    <span class="type">size_t</span> offset;</span><br><span class="line">    <span class="type">size_t</span> bytes;</span><br><span class="line">    <span class="type">size_t</span> copied;</span><br><span class="line"></span><br><span class="line">    mutex_lock(&amp;store-&gt;lock);</span><br><span class="line">    <span class="keyword">if</span> (*ppos &gt;= store-&gt;len || count == <span class="number">0</span>) &#123;</span><br><span class="line">        mutex_unlock(&amp;store-&gt;lock);</span><br><span class="line">        <span class="keyword">return</span> <span class="number">0</span>;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    offset = *ppos;</span><br><span class="line">    bytes = min(count, store-&gt;len - offset);</span><br><span class="line">    copied = bytes - copy_to_user(buf, store-&gt;data + offset, bytes);</span><br><span class="line">    *ppos += copied;</span><br><span class="line">    mutex_unlock(&amp;store-&gt;lock);</span><br><span class="line"></span><br><span class="line">    <span class="keyword">return</span> copied ? (<span class="type">ssize_t</span>)copied : -EFAULT;</span><br><span class="line">&#125;</span><br><span class="line"></span><br><span class="line"><span class="type">static</span> <span class="type">ssize_t</span> <span class="title function_">demo_write</span><span class="params">(<span class="keyword">struct</span> file *file, <span class="type">const</span> <span class="type">char</span> __user *buf,</span></span><br><span class="line"><span class="params">                          <span class="type">size_t</span> count, <span class="type">loff_t</span> *ppos)</span></span><br><span class="line">&#123;</span><br><span class="line">    <span class="class"><span class="keyword">struct</span> <span class="title">demo_buffer</span> *<span class="title">store</span> =</span> file-&gt;private_data;</span><br><span class="line">    <span class="type">char</span> input[DEMO_CAPACITY];</span><br><span class="line"></span><br><span class="line">    <span class="keyword">if</span> (count == <span class="number">0</span>)</span><br><span class="line">        <span class="keyword">return</span> <span class="number">0</span>;</span><br><span class="line">    <span class="keyword">if</span> (count &gt; <span class="keyword">sizeof</span>(input))</span><br><span class="line">        <span class="keyword">return</span> -EMSGSIZE;</span><br><span class="line">    <span class="keyword">if</span> (copy_from_user(input, buf, count))</span><br><span class="line">        <span class="keyword">return</span> -EFAULT;</span><br><span class="line"></span><br><span class="line">    mutex_lock(&amp;store-&gt;lock);</span><br><span class="line">    <span class="built_in">memcpy</span>(store-&gt;data, input, count);</span><br><span class="line">    store-&gt;len = count;</span><br><span class="line">    mutex_unlock(&amp;store-&gt;lock);</span><br><span class="line"></span><br><span class="line">    <span class="keyword">return</span> count;</span><br><span class="line">&#125;</span><br><span class="line"></span><br><span class="line"><span class="type">static</span> <span class="type">int</span> <span class="title function_">demo_release</span><span class="params">(<span class="keyword">struct</span> inode *inode, <span class="keyword">struct</span> file *file)</span></span><br><span class="line">&#123;</span><br><span class="line">    file-&gt;private_data = <span class="literal">NULL</span>;</span><br><span class="line">    <span class="keyword">return</span> <span class="number">0</span>;</span><br><span class="line">&#125;</span><br><span class="line"></span><br><span class="line"><span class="type">static</span> <span class="type">const</span> <span class="class"><span class="keyword">struct</span> <span class="title">file_operations</span> <span class="title">demo_fops</span> =</span> &#123;</span><br><span class="line">    .owner   = THIS_MODULE,</span><br><span class="line">    .open    = demo_open,</span><br><span class="line">    .read    = demo_read,</span><br><span class="line">    .write   = demo_write,</span><br><span class="line">    .release = demo_release,</span><br><span class="line">&#125;;</span><br><span class="line"></span><br><span class="line"><span class="type">static</span> <span class="type">int</span> __init <span class="title function_">char_demo_init</span><span class="params">(<span class="type">void</span>)</span></span><br><span class="line">&#123;</span><br><span class="line">    <span class="class"><span class="keyword">struct</span> <span class="title">device</span> *<span class="title">device</span>;</span></span><br><span class="line">    <span class="type">int</span> ret;</span><br><span class="line"></span><br><span class="line">    ret = alloc_chrdev_region(&amp;demo_dev, <span class="number">0</span>, DEMO_COUNT, DEMO_NAME);</span><br><span class="line">    <span class="keyword">if</span> (ret)</span><br><span class="line">        <span class="keyword">return</span> ret;</span><br><span class="line"></span><br><span class="line">    cdev_init(&amp;demo_cdev, &amp;demo_fops);</span><br><span class="line">    demo_cdev.owner = THIS_MODULE;</span><br><span class="line"></span><br><span class="line">    ret = cdev_add(&amp;demo_cdev, demo_dev, DEMO_COUNT);</span><br><span class="line">    <span class="keyword">if</span> (ret)</span><br><span class="line">        <span class="keyword">goto</span> err_unregister;</span><br><span class="line"></span><br><span class="line"><span class="meta">#<span class="keyword">if</span> LINUX_VERSION_CODE &lt; KERNEL_VERSION(6, 4, 0)</span></span><br><span class="line">    demo_class = class_create(THIS_MODULE, DEMO_NAME);</span><br><span class="line"><span class="meta">#<span class="keyword">else</span></span></span><br><span class="line">    demo_class = class_create(DEMO_NAME);</span><br><span class="line"><span class="meta">#<span class="keyword">endif</span></span></span><br><span class="line">    <span class="keyword">if</span> (IS_ERR(demo_class)) &#123;</span><br><span class="line">        ret = PTR_ERR(demo_class);</span><br><span class="line">        <span class="keyword">goto</span> err_del_cdev;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    device = device_create(demo_class, <span class="literal">NULL</span>, demo_dev, <span class="literal">NULL</span>, DEMO_NAME);</span><br><span class="line">    <span class="keyword">if</span> (IS_ERR(device)) &#123;</span><br><span class="line">        ret = PTR_ERR(device);</span><br><span class="line">        <span class="keyword">goto</span> err_destroy_class;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    <span class="keyword">return</span> <span class="number">0</span>;</span><br><span class="line"></span><br><span class="line">err_destroy_class:</span><br><span class="line">    class_destroy(demo_class);</span><br><span class="line">err_del_cdev:</span><br><span class="line">    cdev_del(&amp;demo_cdev);</span><br><span class="line">err_unregister:</span><br><span class="line">    unregister_chrdev_region(demo_dev, DEMO_COUNT);</span><br><span class="line">    <span class="keyword">return</span> ret;</span><br><span class="line">&#125;</span><br><span class="line"></span><br><span class="line"><span class="type">static</span> <span class="type">void</span> __exit <span class="title function_">char_demo_exit</span><span class="params">(<span class="type">void</span>)</span></span><br><span class="line">&#123;</span><br><span class="line">    device_destroy(demo_class, demo_dev);</span><br><span class="line">    class_destroy(demo_class);</span><br><span class="line">    cdev_del(&amp;demo_cdev);</span><br><span class="line">    unregister_chrdev_region(demo_dev, DEMO_COUNT);</span><br><span class="line">&#125;</span><br><span class="line"></span><br><span class="line">module_init(char_demo_init);</span><br><span class="line">module_exit(char_demo_exit);</span><br><span class="line"></span><br><span class="line">MODULE_LICENSE(<span class="string">&quot;GPL&quot;</span>);</span><br><span class="line">MODULE_DESCRIPTION(<span class="string">&quot;Character device with a RAM buffer&quot;</span>);</span><br></pre></td></tr></table></figure>
+
+<h3 id="8-2-杂项设备-misc-demo-c"><a href="#8-2-杂项设备-misc-demo-c" class="headerlink" title="8.2 杂项设备 misc_demo.c"></a>8.2 杂项设备 misc_demo.c</h3><figure class="highlight c"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br><span class="line">32</span><br><span class="line">33</span><br><span class="line">34</span><br><span class="line">35</span><br><span class="line">36</span><br><span class="line">37</span><br><span class="line">38</span><br><span class="line">39</span><br><span class="line">40</span><br><span class="line">41</span><br><span class="line">42</span><br><span class="line">43</span><br><span class="line">44</span><br><span class="line">45</span><br><span class="line">46</span><br><span class="line">47</span><br><span class="line">48</span><br><span class="line">49</span><br><span class="line">50</span><br><span class="line">51</span><br><span class="line">52</span><br><span class="line">53</span><br><span class="line">54</span><br><span class="line">55</span><br><span class="line">56</span><br><span class="line">57</span><br><span class="line">58</span><br><span class="line">59</span><br><span class="line">60</span><br><span class="line">61</span><br><span class="line">62</span><br><span class="line">63</span><br><span class="line">64</span><br><span class="line">65</span><br><span class="line">66</span><br><span class="line">67</span><br><span class="line">68</span><br><span class="line">69</span><br><span class="line">70</span><br><span class="line">71</span><br><span class="line">72</span><br><span class="line">73</span><br><span class="line">74</span><br><span class="line">75</span><br><span class="line">76</span><br><span class="line">77</span><br><span class="line">78</span><br><span class="line">79</span><br><span class="line">80</span><br><span class="line">81</span><br><span class="line">82</span><br><span class="line">83</span><br><span class="line">84</span><br><span class="line">85</span><br><span class="line">86</span><br><span class="line">87</span><br><span class="line">88</span><br><span class="line">89</span><br><span class="line">90</span><br><span class="line">91</span><br><span class="line">92</span><br><span class="line">93</span><br><span class="line">94</span><br><span class="line">95</span><br><span class="line">96</span><br><span class="line">97</span><br><span class="line">98</span><br><span class="line">99</span><br><span class="line">100</span><br><span class="line">101</span><br><span class="line">102</span><br><span class="line">103</span><br><span class="line">104</span><br><span class="line">105</span><br><span class="line">106</span><br><span class="line">107</span><br><span class="line">108</span><br><span class="line">109</span><br></pre></td><td class="code"><pre><span class="line"><span class="meta">#<span class="keyword">include</span> <span class="string">&lt;linux/fs.h&gt;</span></span></span><br><span class="line"><span class="meta">#<span class="keyword">include</span> <span class="string">&lt;linux/init.h&gt;</span></span></span><br><span class="line"><span class="meta">#<span class="keyword">include</span> <span class="string">&lt;linux/kernel.h&gt;</span></span></span><br><span class="line"><span class="meta">#<span class="keyword">include</span> <span class="string">&lt;linux/miscdevice.h&gt;</span></span></span><br><span class="line"><span class="meta">#<span class="keyword">include</span> <span class="string">&lt;linux/module.h&gt;</span></span></span><br><span class="line"><span class="meta">#<span class="keyword">include</span> <span class="string">&lt;linux/mutex.h&gt;</span></span></span><br><span class="line"><span class="meta">#<span class="keyword">include</span> <span class="string">&lt;linux/string.h&gt;</span></span></span><br><span class="line"><span class="meta">#<span class="keyword">include</span> <span class="string">&lt;linux/uaccess.h&gt;</span></span></span><br><span class="line"></span><br><span class="line"><span class="meta">#<span class="keyword">define</span> DEMO_NAME <span class="string">&quot;misc_demo&quot;</span></span></span><br><span class="line"></span><br><span class="line"><span class="meta">#<span class="keyword">define</span> DEMO_CAPACITY 256</span></span><br><span class="line"></span><br><span class="line"><span class="class"><span class="keyword">struct</span> <span class="title">demo_buffer</span> &#123;</span></span><br><span class="line">    <span class="class"><span class="keyword">struct</span> <span class="title">mutex</span> <span class="title">lock</span>;</span></span><br><span class="line">    <span class="type">char</span> data[DEMO_CAPACITY];</span><br><span class="line">    <span class="type">size_t</span> len;</span><br><span class="line">&#125;;</span><br><span class="line"></span><br><span class="line"><span class="type">static</span> <span class="class"><span class="keyword">struct</span> <span class="title">demo_buffer</span> <span class="title">storage</span> =</span> &#123;</span><br><span class="line">    .lock = __MUTEX_INITIALIZER(storage.lock),</span><br><span class="line">&#125;;</span><br><span class="line"></span><br><span class="line"><span class="type">static</span> <span class="type">int</span> <span class="title function_">demo_open</span><span class="params">(<span class="keyword">struct</span> inode *inode, <span class="keyword">struct</span> file *file)</span></span><br><span class="line">&#123;</span><br><span class="line">    <span class="comment">/* misc 核心已放入 miscdevice，这里改放读写使用的缓冲区。 */</span></span><br><span class="line">    file-&gt;private_data = &amp;storage;</span><br><span class="line">    <span class="keyword">return</span> nonseekable_open(inode, file);</span><br><span class="line">&#125;</span><br><span class="line"></span><br><span class="line"><span class="type">static</span> <span class="type">ssize_t</span> <span class="title function_">demo_read</span><span class="params">(<span class="keyword">struct</span> file *file, <span class="type">char</span> __user *buf,</span></span><br><span class="line"><span class="params">                         <span class="type">size_t</span> count, <span class="type">loff_t</span> *ppos)</span></span><br><span class="line">&#123;</span><br><span class="line">    <span class="class"><span class="keyword">struct</span> <span class="title">demo_buffer</span> *<span class="title">store</span> =</span> file-&gt;private_data;</span><br><span class="line">    <span class="type">size_t</span> offset;</span><br><span class="line">    <span class="type">size_t</span> bytes;</span><br><span class="line">    <span class="type">size_t</span> copied;</span><br><span class="line"></span><br><span class="line">    mutex_lock(&amp;store-&gt;lock);</span><br><span class="line">    <span class="keyword">if</span> (*ppos &gt;= store-&gt;len || count == <span class="number">0</span>) &#123;</span><br><span class="line">        mutex_unlock(&amp;store-&gt;lock);</span><br><span class="line">        <span class="keyword">return</span> <span class="number">0</span>;</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    offset = *ppos;</span><br><span class="line">    bytes = min(count, store-&gt;len - offset);</span><br><span class="line">    copied = bytes - copy_to_user(buf, store-&gt;data + offset, bytes);</span><br><span class="line">    *ppos += copied;</span><br><span class="line">    mutex_unlock(&amp;store-&gt;lock);</span><br><span class="line"></span><br><span class="line">    <span class="keyword">return</span> copied ? (<span class="type">ssize_t</span>)copied : -EFAULT;</span><br><span class="line">&#125;</span><br><span class="line"></span><br><span class="line"><span class="type">static</span> <span class="type">ssize_t</span> <span class="title function_">demo_write</span><span class="params">(<span class="keyword">struct</span> file *file, <span class="type">const</span> <span class="type">char</span> __user *buf,</span></span><br><span class="line"><span class="params">                          <span class="type">size_t</span> count, <span class="type">loff_t</span> *ppos)</span></span><br><span class="line">&#123;</span><br><span class="line">    <span class="class"><span class="keyword">struct</span> <span class="title">demo_buffer</span> *<span class="title">store</span> =</span> file-&gt;private_data;</span><br><span class="line">    <span class="type">char</span> input[DEMO_CAPACITY];</span><br><span class="line"></span><br><span class="line">    <span class="keyword">if</span> (count == <span class="number">0</span>)</span><br><span class="line">        <span class="keyword">return</span> <span class="number">0</span>;</span><br><span class="line">    <span class="keyword">if</span> (count &gt; <span class="keyword">sizeof</span>(input))</span><br><span class="line">        <span class="keyword">return</span> -EMSGSIZE;</span><br><span class="line">    <span class="keyword">if</span> (copy_from_user(input, buf, count))</span><br><span class="line">        <span class="keyword">return</span> -EFAULT;</span><br><span class="line"></span><br><span class="line">    mutex_lock(&amp;store-&gt;lock);</span><br><span class="line">    <span class="built_in">memcpy</span>(store-&gt;data, input, count);</span><br><span class="line">    store-&gt;len = count;</span><br><span class="line">    mutex_unlock(&amp;store-&gt;lock);</span><br><span class="line"></span><br><span class="line">    <span class="keyword">return</span> count;</span><br><span class="line">&#125;</span><br><span class="line"></span><br><span class="line"><span class="type">static</span> <span class="type">int</span> <span class="title function_">demo_release</span><span class="params">(<span class="keyword">struct</span> inode *inode, <span class="keyword">struct</span> file *file)</span></span><br><span class="line">&#123;</span><br><span class="line">    file-&gt;private_data = <span class="literal">NULL</span>;</span><br><span class="line">    <span class="keyword">return</span> <span class="number">0</span>;</span><br><span class="line">&#125;</span><br><span class="line"></span><br><span class="line"><span class="type">static</span> <span class="type">const</span> <span class="class"><span class="keyword">struct</span> <span class="title">file_operations</span> <span class="title">demo_fops</span> =</span> &#123;</span><br><span class="line">    .owner   = THIS_MODULE,</span><br><span class="line">    .open    = demo_open,</span><br><span class="line">    .read    = demo_read,</span><br><span class="line">    .write   = demo_write,</span><br><span class="line">    .release = demo_release,</span><br><span class="line">&#125;;</span><br><span class="line"></span><br><span class="line"><span class="type">static</span> <span class="class"><span class="keyword">struct</span> <span class="title">miscdevice</span> <span class="title">demo_miscdev</span> =</span> &#123;</span><br><span class="line">    .minor = MISC_DYNAMIC_MINOR,</span><br><span class="line">    .name  = DEMO_NAME,</span><br><span class="line">    .fops  = &amp;demo_fops,</span><br><span class="line">&#125;;</span><br><span class="line"></span><br><span class="line"><span class="type">static</span> <span class="type">int</span> __init <span class="title function_">misc_demo_init</span><span class="params">(<span class="type">void</span>)</span></span><br><span class="line">&#123;</span><br><span class="line">    <span class="keyword">return</span> misc_register(&amp;demo_miscdev);</span><br><span class="line">&#125;</span><br><span class="line"></span><br><span class="line"><span class="type">static</span> <span class="type">void</span> __exit <span class="title function_">misc_demo_exit</span><span class="params">(<span class="type">void</span>)</span></span><br><span class="line">&#123;</span><br><span class="line">    misc_deregister(&amp;demo_miscdev);</span><br><span class="line">&#125;</span><br><span class="line"></span><br><span class="line">module_init(misc_demo_init);</span><br><span class="line">module_exit(misc_demo_exit);</span><br><span class="line"></span><br><span class="line">MODULE_LICENSE(<span class="string">&quot;GPL&quot;</span>);</span><br><span class="line">MODULE_DESCRIPTION(<span class="string">&quot;Misc character device with a RAM buffer&quot;</span>);</span><br></pre></td></tr></table></figure>
+
+<h3 id="8-3-模块构建-Makefile"><a href="#8-3-模块构建-Makefile" class="headerlink" title="8.3 模块构建 Makefile"></a>8.3 模块构建 Makefile</h3><p><code>all</code> 和 <code>clean</code> 的命令行以 Tab 开头。</p>
+<figure class="highlight makefile"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br></pre></td><td class="code"><pre><span class="line">obj-m += char_demo.o</span><br><span class="line">obj-m += misc_demo.o</span><br><span class="line"></span><br><span class="line">KDIR ?= /lib/modules/<span class="variable">$(<span class="built_in">shell</span> uname -r)</span>/build</span><br><span class="line"></span><br><span class="line"><span class="meta"><span class="keyword">.PHONY</span>: all clean</span></span><br><span class="line"></span><br><span class="line"><span class="section">all:</span></span><br><span class="line">	<span class="variable">$(MAKE)</span> -C <span class="string">&quot;<span class="variable">$(KDIR)</span>&quot;</span> M=<span class="string">&quot;<span class="variable">$(CURDIR)</span>&quot;</span> modules</span><br><span class="line"></span><br><span class="line"><span class="section">clean:</span></span><br><span class="line">	<span class="variable">$(MAKE)</span> -C <span class="string">&quot;<span class="variable">$(KDIR)</span>&quot;</span> M=<span class="string">&quot;<span class="variable">$(CURDIR)</span>&quot;</span> clean</span><br></pre></td></tr></table></figure>
+
+      </section>
+
+      
+      
+        <nav class="article-nav">
+          
+          
+            <div class="article-nav-item layout-padding">
+  <article class="card-container article-nav-card content-padding--primary soft-size--large soft-style--box">
+    
+    <div class="card-text">
+      
+        <a href="/2026/12/04/rk3568-linux-driver-build/" itemprop="url">
+          <h2 class="card-text--title text-ellipsis">RK3568 Linux 驱动学习笔记：驱动编译、内建初始化与 .ko 加载</h2>
+        </a>
+      
+      <div class="card-text--row">Older</div>
+    </div>
+  </article>
+</div>
+          
+        </nav>
+      
+
+      <section class="page-message-container layout-padding">
+        
+
+
+  
+  
+
+  
+  
+
+
+      </section>
+    </div>
+    <div class="widget-info article-sidebar">
+      
+<details class="article-toc layout-margin" open>
+  <summary id="article-toc-label">文章目录</summary>
+  <nav aria-labelledby="article-toc-label">
+    <ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#1-%E7%94%A8%E6%88%B7%E7%A8%8B%E5%BA%8F%E6%80%8E%E6%A0%B7%E8%B0%83%E7%94%A8%E9%A9%B1%E5%8A%A8"><span class="toc-text">1. 用户程序怎样调用驱动</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#2-%E6%B3%A8%E5%86%8C%E6%99%AE%E9%80%9A%E5%AD%97%E7%AC%A6%E8%AE%BE%E5%A4%87"><span class="toc-text">2. 注册普通字符设备</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#2-1-%E5%88%86%E9%85%8D%E8%AE%BE%E5%A4%87%E5%8F%B7"><span class="toc-text">2.1 分配设备号</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#2-2-%E5%88%9D%E5%A7%8B%E5%8C%96%E5%B9%B6%E6%B7%BB%E5%8A%A0-cdev"><span class="toc-text">2.2 初始化并添加 cdev</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#3-%E6%9E%84%E5%BB%BA-file-operations"><span class="toc-text">3. 构建 file_operations</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#3-1-open-%E5%92%8C%E7%A7%81%E6%9C%89%E6%95%B0%E6%8D%AE"><span class="toc-text">3.1 open 和私有数据</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#3-2-read-%E5%92%8C-copy-to-user"><span class="toc-text">3.2 read 和 copy_to_user</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#3-3-write-%E5%92%8C-copy-from-user"><span class="toc-text">3.3 write 和 copy_from_user</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#4-%E7%94%9F%E6%88%90%E8%AE%BE%E5%A4%87%E8%8A%82%E7%82%B9"><span class="toc-text">4. 生成设备节点</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#4-1-%E7%94%A8-class-create-%E5%92%8C-device-create"><span class="toc-text">4.1 用 class_create 和 device_create</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#4-2-%E7%94%A8-mknod-%E6%89%8B%E5%8A%A8%E5%88%9B%E5%BB%BA%E8%AE%BE%E5%A4%87%E8%8A%82%E7%82%B9"><span class="toc-text">4.2 用 mknod 手动创建设备节点</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#5-%E6%99%AE%E9%80%9A%E5%AD%97%E7%AC%A6%E8%AE%BE%E5%A4%87%E7%9A%84%E5%8D%B8%E8%BD%BD%E5%92%8C%E5%A4%B1%E8%B4%A5%E5%9B%9E%E6%BB%9A"><span class="toc-text">5. 普通字符设备的卸载和失败回滚</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#6-%E6%9D%82%E9%A1%B9%E8%AE%BE%E5%A4%87-miscdevice"><span class="toc-text">6. 杂项设备 miscdevice</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#6-1-%E9%85%8D%E7%BD%AE%E5%B9%B6%E6%B3%A8%E5%86%8C%E6%9D%82%E9%A1%B9%E8%AE%BE%E5%A4%87"><span class="toc-text">6.1 配置并注册杂项设备</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#6-2-misc-%E7%9A%84%E6%93%8D%E4%BD%9C%E8%A1%A8%E5%92%8C%E5%8D%B8%E8%BD%BD"><span class="toc-text">6.2 misc 的操作表和卸载</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#7-%E7%BC%96%E8%AF%91%E4%B8%8E%E8%AF%BB%E5%86%99%E9%AA%8C%E8%AF%81"><span class="toc-text">7. 编译与读写验证</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#8-%E5%AE%8C%E6%95%B4%E9%A9%B1%E5%8A%A8%E6%A1%86%E6%9E%B6%E4%BB%A3%E7%A0%81"><span class="toc-text">8. 完整驱动框架代码</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#8-1-%E6%99%AE%E9%80%9A%E5%AD%97%E7%AC%A6%E8%AE%BE%E5%A4%87-char-demo-c"><span class="toc-text">8.1 普通字符设备 char_demo.c</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#8-2-%E6%9D%82%E9%A1%B9%E8%AE%BE%E5%A4%87-misc-demo-c"><span class="toc-text">8.2 杂项设备 misc_demo.c</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#8-3-%E6%A8%A1%E5%9D%97%E6%9E%84%E5%BB%BA-Makefile"><span class="toc-text">8.3 模块构建 Makefile</span></a></li></ol></li></ol>
+  </nav>
+</details>
+
+
+
+      <section class="widget-author widget-item layout-margin content-padding--primary soft-size--large soft-style--box">
+  <div class="widget-body">
+    
+      <img src="https://github.com/afterTvT.png" class="soft-size--round soft-style--box" alt="afterTvT">
+    
+    
+      <h2>afterTvT</h2>
+    
+    
+      <p>记录学习、技术与生活</p>
+    
+
+    <div class="count-box">
+      <div class="count-box--item">
+        <svg class="icon icon-article" viewBox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg">
+  <path d="M240.51564747 647.74217627h196.07203239c16.59071043 0 30.16492806-13.57421762 30.16492805-30.16492806V165.10332731c0-33.18142087-30.16492806-60.32985613-60.32985612-60.32985611H245.04038668C225.43318342 104.7734712 210.35071939 119.85593522 210.35071939 139.46313845V617.57724821c0 16.59071043 13.57421762 30.16492806 30.16492808 30.16492806z m663.62841731-452.47392089v482.63884894c0 33.18142087-27.14843525 60.32985613-60.32985612 60.32985613H180.18579134c-33.18142087 0-60.32985613-27.14843525-60.32985612-60.32985613V195.26825538c-49.77213131 0-90.49478418 40.72265287-90.49478417 90.49478417v452.4739209c0 49.77213131 40.72265287 90.49478418 90.49478417 90.49478417h286.56681657c16.59071043 0 30.16492806 13.57421762 30.16492807 30.16492807s13.57421762 30.16492806 30.16492805 30.16492806h90.49478418c16.59071043 0 30.16492806-13.57421762 30.16492805-30.16492806s13.57421762-30.16492806 30.16492807-30.16492807h286.56681657c49.77213131 0 90.49478418-40.72265287 90.49478417-90.49478417V285.76303955c0-49.77213131-40.72265287-90.49478418-90.49478417-90.49478417zM587.41232014 647.74217627h191.54729318c19.60720323 0 34.68966726-15.08246403 34.68966729-34.68966727V134.93839925c0-16.59071043-13.57421762-30.16492806-30.16492808-30.16492805H617.57724821c-30.16492806 0-60.32985613 27.14843525-60.32985612 60.32985611v452.4739209c0 16.59071043 13.57421762 30.16492806 30.16492805 30.16492806z" fill="currentColor"></path>
+</svg>
+        <span>11</span>
+      </div>
+      <div class="count-box--item">
+        <svg class="icon icon-categories" viewBox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg">
+  <path d="M900.3614811 257.09082106h-339.81629553l-67.96326003-101.9448889c-19.41807444-29.12711113-48.54518557-43.69066667-82.52681443-43.69066667H123.6385189c-53.39970333 0-97.09036999 43.69066667-97.09037113 97.09036999v582.54222222c0 53.39970333 43.69066667 97.09036999 97.09037113 97.09037002h776.7229622c53.39970333 0 97.09036999-43.69066667 97.09037113-97.09037002V354.18119104c0-53.39970333-43.69066667-97.09036999-97.09037113-97.09036998z m-97.09036999 242.72592554H220.72888889c-24.27259221 0-48.54518557-24.27259221-48.54518556-48.54518556s24.27259221-48.54518557 48.54518556-48.54518444h582.54222222c24.27259221 0 48.54518557 24.27259221 48.54518556 48.54518444s-24.27259221 48.54518557-48.54518556 48.54518556z" fill="currentColor"></path>
+</svg>
+        1
+      </div>
+      <div class="count-box--item">
+        <svg class="icon icon-tags" viewBox="0 0 1098 1024" version="1.1" xmlns="http://www.w3.org/2000/svg">
+  <path d="M283.42180005 272q0-28.38857157-20.09142843-48.48000001t-48.47999998-20.09142842-48.48000002 20.09142842-20.09142846 48.48000001 20.09142846 48.48 48.48000002 20.09142843 48.47999998-20.09142843 20.09142843-48.48zM855.0332285 580.57142843q0 28.38857157-19.81714313 48.2057147l-263.03999997 263.58857157q-20.9142853 19.81714313-48.75428534 19.81714312-28.38857157 0-48.20571468-19.81714312l-383.04-383.58857157q-20.36571468-19.81714313-34.55999999-54.10285688t-14.19428534-62.6742853l0-222.85714313q0-27.84000002 20.36571469-48.20571469t48.2057147-20.36571466l222.85714313 0q28.38857157 0 62.6742853 14.19428529t54.65142842 34.55999999l383.04000001 382.49142843q19.81714313 20.9142853 19.81714314 48.75428532zM1060.74751475 580.57142843q0 28.38857157-19.81714313 48.2057147l-263.04 263.58857157q-20.9142853 19.81714313-48.75428531 19.81714312-19.26857155 0-31.61142843-7.47428531t-28.38857159-24.13714314l251.79428534-251.7942853q19.81714313-19.81714313 19.81714308-48.20571469 0-27.84000002-19.81714308-48.75428531l-383.04000001-382.49142845q-20.36571468-20.36571468-54.65142842-34.55999999t-62.67428532-14.19428534l120 0q28.38857157 0 62.67428532 14.19428534t54.65142842 34.55999999l383.03999998 382.49142845q19.81714313 20.9142853 19.81714314 48.75428531z" fill="currentColor"></path>
+</svg>
+        30
+      </div>
+    </div>
+  </div>
+</section>
+
+      
+<section class="widet-notice widget-item layout-margin content-padding--primary soft-size--large soft-style--box">
+  <div class="widget-title">
+    <svg class="icon icon-notice" viewBox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg">
+  <path d="M512 945.02305225v28.15620663a24.27259221 24.27259221 0 0 1-24.27259221 24.27259335H394.0352a48.54518557 48.54518557 0 0 1-41.74885888-23.78714112l-110.68302222-184.47170332a132.04290333 132.04290333 0 0 1-17.47626667-48.54518557h118.4502511a200.97706667 200.97706667 0 0 1 76.21594113 14.56355556l20.38897777 133.49925888a48.54518557 48.54518557 0 0 0 36.40888888 27.67075555l16.01991111 2.91271112a24.27259221 24.27259221 0 0 1 20.38897778 25.72894889zM997.45185223 463.45481443a194.18074112 194.18074112 0 0 1-38.8361489 116.50844445 24.75804445 24.75804445 0 0 1-36.4088889 0l-34.95253333-34.95253333a24.27259221 24.27259221 0 0 1-2.91271111-30.58346667 97.09036999 97.09036999 0 0 0 0-106.79940665 24.27259221 24.27259221 0 0 1 2.91271111-30.58346666l34.95253333-34.95253334a24.75804445 24.75804445 0 0 1 18.93262223-7.28177777 26.2144 26.2144 0 0 1 17.47626667 9.70903665A194.18074112 194.18074112 0 0 1 997.45185223 463.45481443z m-194.18074112-388.36148111v776.72296335a48.54518557 48.54518557 0 0 1-48.54518556 48.54518443h-28.64165888a48.54518557 48.54518557 0 0 1-33.98163001-14.07810332l-145.63555556-143.20829668A291.27111111 291.27111111 0 0 0 342.57730333 657.63555556H172.18370333a145.63555556 145.63555556 0 0 1-145.63555556-145.63555556v-97.09036999a145.63555556 145.63555556 0 0 1 145.63555556-145.63555556h170.3936a291.27111111 291.27111111 0 0 0 206.31703779-85.43952668l145.63555555-143.20829554a48.54518557 48.54518557 0 0 1 33.98162888-14.07810446H754.72592555a48.54518557 48.54518557 0 0 1 48.54518556 48.54518555z" fill="currentColor"></path>
+</svg>
+    <span>NOTICE</span>
+  </div>
+  <div class="widget-body">
+    <p>flex-block主题部分重构，详情查看https://github.com/miiiku/flex-block</p>
+  </div>
+</section>
+
+
+      <section class="widget-categories widget-item layout-margin content-padding--primary soft-size--large soft-style--box">
+  <div class="widget-title">
+    <svg class="icon icon-categories" viewBox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg">
+  <path d="M900.3614811 257.09082106h-339.81629553l-67.96326003-101.9448889c-19.41807444-29.12711113-48.54518557-43.69066667-82.52681443-43.69066667H123.6385189c-53.39970333 0-97.09036999 43.69066667-97.09037113 97.09036999v582.54222222c0 53.39970333 43.69066667 97.09036999 97.09037113 97.09037002h776.7229622c53.39970333 0 97.09036999-43.69066667 97.09037113-97.09037002V354.18119104c0-53.39970333-43.69066667-97.09036999-97.09037113-97.09036998z m-97.09036999 242.72592554H220.72888889c-24.27259221 0-48.54518557-24.27259221-48.54518556-48.54518556s24.27259221-48.54518557 48.54518556-48.54518444h582.54222222c24.27259221 0 48.54518557 24.27259221 48.54518556 48.54518444s-24.27259221 48.54518557-48.54518556 48.54518556z" fill="currentColor"></path>
+</svg>
+      <span>CATEGORIES</span>
+  </div>
+  <div class="widget-body">
+    <ul class="categories-list">
+      
+        <li class="categories-list-item">
+          <a href="/categories/%E6%8A%80%E6%9C%AF%E7%AC%94%E8%AE%B0/">
+            技术笔记 (11)
+          </a>
+        </li>
+        
+    </ul>
+  </div>
+</section>
+
+      <section class="widget-tags widget-item  layout-margin content-padding--primary soft-size--large soft-style--box">
+  <div class="widget-title">
+    <svg class="icon icon-tags" viewBox="0 0 1098 1024" version="1.1" xmlns="http://www.w3.org/2000/svg">
+  <path d="M283.42180005 272q0-28.38857157-20.09142843-48.48000001t-48.47999998-20.09142842-48.48000002 20.09142842-20.09142846 48.48000001 20.09142846 48.48 48.48000002 20.09142843 48.47999998-20.09142843 20.09142843-48.48zM855.0332285 580.57142843q0 28.38857157-19.81714313 48.2057147l-263.03999997 263.58857157q-20.9142853 19.81714313-48.75428534 19.81714312-28.38857157 0-48.20571468-19.81714312l-383.04-383.58857157q-20.36571468-19.81714313-34.55999999-54.10285688t-14.19428534-62.6742853l0-222.85714313q0-27.84000002 20.36571469-48.20571469t48.2057147-20.36571466l222.85714313 0q28.38857157 0 62.6742853 14.19428529t54.65142842 34.55999999l383.04000001 382.49142843q19.81714313 20.9142853 19.81714314 48.75428532zM1060.74751475 580.57142843q0 28.38857157-19.81714313 48.2057147l-263.04 263.58857157q-20.9142853 19.81714313-48.75428531 19.81714312-19.26857155 0-31.61142843-7.47428531t-28.38857159-24.13714314l251.79428534-251.7942853q19.81714313-19.81714313 19.81714308-48.20571469 0-27.84000002-19.81714308-48.75428531l-383.04000001-382.49142845q-20.36571468-20.36571468-54.65142842-34.55999999t-62.67428532-14.19428534l120 0q28.38857157 0 62.67428532 14.19428534t54.65142842 34.55999999l383.03999998 382.49142845q19.81714313 20.9142853 19.81714314 48.75428531z" fill="currentColor"></path>
+</svg>
+    <span>TAGS</span>
+  </div>
+  <div class="widget-body">
+    <div class="tags-cloud">
+      <a href="/tags/C-%E8%AF%AD%E8%A8%80/" style="font-size: 10px;" class="tags-cloud-0">C 语言</a> <a href="/tags/C/" style="font-size: 10px;" class="tags-cloud-0">C++</a> <a href="/tags/CMake/" style="font-size: 10px;" class="tags-cloud-0">CMake</a> <a href="/tags/CubeMX/" style="font-size: 10px;" class="tags-cloud-0">CubeMX</a> <a href="/tags/C%E8%AF%AD%E8%A8%80/" style="font-size: 10px;" class="tags-cloud-0">C语言</a> <a href="/tags/FreeRTOS/" style="font-size: 10px;" class="tags-cloud-0">FreeRTOS</a> <a href="/tags/GCC/" style="font-size: 10px;" class="tags-cloud-0">GCC</a> <a href="/tags/GitHub-Pages/" style="font-size: 10px;" class="tags-cloud-0">GitHub Pages</a> <a href="/tags/HAL/" style="font-size: 10px;" class="tags-cloud-0">HAL</a> <a href="/tags/Hexo/" style="font-size: 10px;" class="tags-cloud-0">Hexo</a> <a href="/tags/Kbuild/" style="font-size: 13.33px;" class="tags-cloud-3">Kbuild</a> <a href="/tags/Linux/" style="font-size: 16.67px;" class="tags-cloud-7">Linux</a> <a href="/tags/Linux-%E9%A9%B1%E5%8A%A8/" style="font-size: 13.33px;" class="tags-cloud-3">Linux 驱动</a> <a href="/tags/Makefile/" style="font-size: 10px;" class="tags-cloud-0">Makefile</a> <a href="/tags/OpenCV/" style="font-size: 10px;" class="tags-cloud-0">OpenCV</a> <a href="/tags/PID/" style="font-size: 10px;" class="tags-cloud-0">PID</a> <a href="/tags/RK3568/" style="font-size: 10px;" class="tags-cloud-0">RK3568</a> <a href="/tags/RTOS/" style="font-size: 10px;" class="tags-cloud-0">RTOS</a> <a href="/tags/STM32/" style="font-size: 16.67px;" class="tags-cloud-7">STM32</a> <a href="/tags/Ubuntu/" style="font-size: 10px;" class="tags-cloud-0">Ubuntu</a> <a href="/tags/%E5%8D%9A%E5%AE%A2%E6%90%AD%E5%BB%BA/" style="font-size: 10px;" class="tags-cloud-0">博客搭建</a> <a href="/tags/%E5%8D%A1%E5%B0%94%E6%9B%BC%E6%BB%A4%E6%B3%A2/" style="font-size: 10px;" class="tags-cloud-0">卡尔曼滤波</a> <a href="/tags/%E5%91%BD%E4%BB%A4%E8%A1%8C/" style="font-size: 10px;" class="tags-cloud-0">命令行</a> <a href="/tags/%E5%AD%97%E7%AC%A6%E8%AE%BE%E5%A4%87/" style="font-size: 10px;" class="tags-cloud-0">字符设备</a> <a href="/tags/%E5%B5%8C%E5%85%A5%E5%BC%8F/" style="font-size: 20px;" class="tags-cloud-10">嵌入式</a> <a href="/tags/%E5%B5%8C%E5%85%A5%E5%BC%8F-Linux/" style="font-size: 13.33px;" class="tags-cloud-3">嵌入式 Linux</a> <a href="/tags/%E6%8E%A7%E5%88%B6%E7%AE%97%E6%B3%95/" style="font-size: 13.33px;" class="tags-cloud-3">控制算法</a> <a href="/tags/%E7%B3%BB%E7%BB%9F%E7%BC%96%E7%A8%8B/" style="font-size: 10px;" class="tags-cloud-0">系统编程</a> <a href="/tags/%E8%AE%A1%E7%AE%97%E6%9C%BA%E8%A7%86%E8%A7%89/" style="font-size: 10px;" class="tags-cloud-0">计算机视觉</a> <a href="/tags/%E9%80%9A%E4%BF%A1%E5%8D%8F%E8%AE%AE/" style="font-size: 10px;" class="tags-cloud-0">通信协议</a>
+    </div>
+  </div>
+</section>
+    </div>
+  </article>
+</div>
+
+
+    <!-- footer container -->
+<footer id="footer" class="footer">
+  <div class="footer-container">
+    
+    <div class="social-icons">
+      
+        
+      
+        
+      
+        
+      
+        
+          <a href="https://github.com/afterTvT" class="soft-size--primary soft-style--box" target="_blank" rel="noopener noreferrer">
+            <svg class="icon icon-github" viewBox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg">
+  <path d="M64.6 512c0 195.6 125.4 361.9 300.1 422.9 23.5 5.9 19.9-10.8 19.9-22.2v-77.6c-135.8 15.9-141.3-74-150.5-89-18.5-31.5-61.9-39.5-49-54.5 31-15.9 62.5 4 98.9 58 26.4 39.1 77.9 32.5 104.1 26 5.7-23.5 17.9-44.5 34.7-60.9-140.7-25.2-199.4-111.1-199.4-213.3 0-49.5 16.4-95.1 48.4-131.8-20.4-60.6 1.9-112.4 4.9-120.1 58.2-5.2 118.5 41.6 123.3 45.3 33.1-8.9 70.8-13.7 112.9-13.7 42.4 0 80.3 4.9 113.5 13.9 11.3-8.6 67.3-48.8 121.4-43.9 2.9 7.7 24.7 58.3 5.5 118.1 32.5 36.8 49 82.8 49 132.4 0 102.3-59 188.3-200.2 213.2 23.5 23.3 38.1 55.5 38.1 91.1v112.7c0.8 9 0 17.9 15.1 17.9C832.7 877 960.4 709.4 960.4 512.1c0-247.5-200.6-447.9-447.9-447.9C265 64.1 64.6 264.5 64.6 512z"></path>
+</svg>
+          </a>
+        
+      
+        
+      
+    </div>
+     
+    <p>&copy; 2026 <a href="/" target="_blank">afterTvT</a></p>
+
+    
+
+    <p>Powered by <a href="https://hexo.io" target="_blank" rel="noopener noreferrer">Hexo</a> Theme - <a href="https://github.com/miiiku/flex-block" target="_blank" rel="noopener noreferrer author">flex-block</a></p>
+
+    <p>
+      <a href="javascript:;" id="theme-light">🌞 浅色</a>
+      <a href="javascript:;" id="theme-dark">🌛 深色</a>
+      <a href="javascript:;" id="theme-auto">🤖️ 自动</a>
+    </p>
+  </div>
+</footer>
+  </div>
+
+  <div class="back-to-top-fixed soft-size--round soft-style--box">
+    <svg class="icon icon-back-to-top" viewBox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg">
+      <path d="M725.333333 426.666667c-12.8 0-21.333333-4.266667-29.866667-12.8l-213.333333-213.333333c-17.066667-17.066667-17.066667-42.666667 0-59.733333s42.666667-17.066667 59.733333 0l213.333333 213.333333c17.066667 17.066667 17.066667 42.666667 0 59.733333C746.666667 422.4 738.133333 426.666667 725.333333 426.666667z"></path>
+      <path d="M298.666667 426.666667c-12.8 0-21.333333-4.266667-29.866667-12.8-17.066667-17.066667-17.066667-42.666667 0-59.733333l213.333333-213.333333c17.066667-17.066667 42.666667-17.066667 59.733333 0s17.066667 42.666667 0 59.733333l-213.333333 213.333333C320 422.4 311.466667 426.666667 298.666667 426.666667z"></path>
+      <path d="M512 896c-25.6 0-42.666667-17.066667-42.666667-42.666667L469.333333 170.666667c0-25.6 17.066667-42.666667 42.666667-42.666667s42.666667 17.066667 42.666667 42.666667l0 682.666667C554.666667 878.933333 537.6 896 512 896z"></path>
+    </svg>
+  </div>
+
+  
+  
+
+
+
+
+
+
+
+
+<!-- copy button  -->
+<script src="https://cdn.jsdelivr.net/npm/clipboard@2.0.11/dist/clipboard.min.js"></script>
+
+<!-- https://clipboardjs.com/ -->
+
+
+
+
+
+
+
+
+
+
+  
+
+
+  
+
+
+  
+
+
+
+
+<script src="/js/script.js"></script>
+
+
+  
+  <!-- 尾部用户自定义相关内容 -->
+</body>
+</html>

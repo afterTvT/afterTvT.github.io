@@ -11,6 +11,20 @@ window.addEventListener("DOMContentLoaded", function() {
 
   theme && html.classList.add(theme)
 
+  const articleToc = document.querySelector(".article-toc");
+  if (articleToc) {
+    const mobile = window.matchMedia("(max-width: 767px)");
+    const syncToc = () => { articleToc.open = !mobile.matches; };
+
+    syncToc();
+    mobile.addEventListener("change", syncToc);
+    articleToc.addEventListener("click", (event) => {
+      if (mobile.matches && event.target.closest(".toc-link")) {
+        articleToc.open = false;
+      }
+    });
+  }
+
 
   /**
    * 初始化刷新率估计
