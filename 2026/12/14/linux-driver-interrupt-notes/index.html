@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head><!-- hexo injector head_begin start --><script>if (!window.localStorage.getItem("theme")) { document.documentElement.classList.add("theme-light"); }</script><!-- hexo injector head_begin end -->
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="X-UA-Compatible" content="ie=edge">
+  <meta name="theme-color" content="#3367D6"/>
+  <link rel="apple-touch-icon" href="/icons-192.png">
+  <link rel="manifest" href="/manifest.json">
+  
+  <meta name="generator" content="Hexo 8.1.2">
+
+  
+    <meta name="description" content="记录学习、技术与生活">
+  
+
+  
+
+  
+    <meta name="author" content="afterTvT">
+  
+
+  
+
+  
+
+  <title>Linux 驱动中断学习笔记：IRQ 注册、线程化与工作队列 | afterTvT 的博客</title>
+
+  
+
+  
+    <link rel="shortcut icon" href="/images/site-logo.jpg">
+  
+
+  
+
+  
+
+  
+
+  
+<link rel="stylesheet" href="/css/style.css">
+
+</head>
+<body>
+  <div class="root-container">
+    
+<!-- header container -->
+<header class="header-container post">
+  
+    <div class="post-image" style="background-image: url(/images/flexblock-anime-banner.jpg)"></div>
+  
+
+  <!-- navbar -->
+<nav class="navbar">
+  <div class="navbar-content">
+    <!-- logo -->
+    <div class="navbar-logo">
+      <a href="/">
+        
+          afterTvT 的博客
+        
+      </a>
+    </div>
+    <!-- link -->
+    <div class="navbar-link">
+      <div class="navbar-btn">
+        <div></div>
+        <div></div>
+        <div></div>
+      </div>
+      <ul class="navbar-list">
+        
+          <li class="navbar-list-item"><a href="/">首页</a></li>
+        
+          <li class="navbar-list-item"><a href="/archives">归档</a></li>
+        
+          <li class="navbar-list-item"><a href="/links">友链</a></li>
+        
+          <li class="navbar-list-item"><a href="/about">关于</a></li>
+        
+      </ul>
+    </div>
+  </div>
+</nav>
+
+  
+  
+
+  
+  
+
+  
+  
+
+  
+  
+
+  
+  
+    <div class="header-content">
+      <div class="post-text layout-block">
+        <div class="layout-margin">
+          <h1 class="title-wrap">Linux 驱动中断学习笔记：IRQ 注册、线程化与工作队列</h1>
+          <h2 class="title-sub-wrap">
+            <strong>afterTvT</strong>
+            <span>发布于</span>
+            <time  class="article-date" datetime="2026-12-13T16:00:00.000Z" itemprop="datePublished">2026-12-14</time>
+          </h2>
+          
+          
+          <ul class="wrap-list dark">
+  
+    <li><a href="/categories/%E6%8A%80%E6%9C%AF%E7%AC%94%E8%AE%B0/">📒 技术笔记</a></li>
+    
+</ul>
+          <ul class="wrap-list dark">
+  
+    <li><a href="/tags/Linux-%E9%A9%B1%E5%8A%A8/">🏷️ Linux 驱动</a></li>
+  
+    <li><a href="/tags/%E5%B5%8C%E5%85%A5%E5%BC%8F-Linux/">🏷️ 嵌入式 Linux</a></li>
+  
+    <li><a href="/tags/%E4%B8%AD%E6%96%AD/">🏷️ 中断</a></li>
+  
+</ul>
+        </div>
+      </div>
+    </div>
+  
+
+  
+  
+  
+</header>
+
+
+    <!-- 文章 -->
+
+<!-- 文章内容 -->
+<div class="body-container">
+  <article class="content-container layout-block post-container">
+    <div class="article-info">
+      
+      
+      
+      
+      <section class="article-entry markdown-body layout-margin content-padding--large soft-size--large soft-style--box">
+        <p>写中断驱动时，我按这条顺序查 API：拿到 IRQ 号，注册回调，确认并清除设备的中断源，再决定剩下的工作放在哪里做。卸载时先停止中断和延后任务，最后释放它们用到的资源。</p>
+<span id="more"></span>
+
+<h2 id="1-获取并注册-IRQ"><a href="#1-获取并注册-IRQ" class="headerlink" title="1. 获取并注册 IRQ"></a>1. 获取并注册 IRQ</h2><p>外设触发中断后，信号经 GIC 等中断控制器送到 CPU，Linux IRQ 子系统再调用驱动的回调。驱动使用内核映射后的 Linux IRQ 号。</p>
+<ol>
+<li><strong>取号</strong>。平台设备调用 <code>platform_get_irq(pdev, 0)</code>。已经拿到 GPIO 描述符时，先把 GPIO 配置为输入，再调用 <code>gpiod_to_irq(desc)</code>。两者返回负值时把错误码传回去。</li>
+<li><strong>注册</strong>。初始化私有数据和回调依赖的资源后，调用 <code>request_irq(irq, handler, flags, name, data)</code>。成功返回 <code>0</code>，回调此后随时可能运行。设备树已经配置触发类型时，通常让 <code>flags</code> 保留默认触发方式。</li>
+<li><strong>处理</strong>。硬中断回调不能睡眠。读取状态寄存器，按芯片手册确认和清除中断源，处理完成返回 <code>IRQ_HANDLED</code>。使用 <code>IRQF_SHARED</code> 时，每个设备传自己的非空 <code>data</code>，没有检测到本设备的中断就返回 <code>IRQ_NONE</code>。</li>
+</ol>
+<h2 id="2-需要睡眠时用线程化中断"><a href="#2-需要睡眠时用线程化中断" class="headerlink" title="2. 需要睡眠时用线程化中断"></a>2. 需要睡眠时用线程化中断</h2><p>以独占的、由设备树配置为电平触发的中断为例。读 I²C 状态寄存器和清除中断源都可以放进 <code>demo_irq_thread()</code>。<code>IRQF_ONESHOT</code> 会让 IRQ 在线程执行期间保持屏蔽。</p>
+<figure class="highlight c"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br></pre></td><td class="code"><pre><span class="line"><span class="comment">/* probe() 片段，假设 priv 和线程回调已准备好 */</span></span><br><span class="line">irq = platform_get_irq(pdev, <span class="number">0</span>);</span><br><span class="line"><span class="keyword">if</span> (irq &lt; <span class="number">0</span>)</span><br><span class="line">    <span class="keyword">return</span> irq;</span><br><span class="line"></span><br><span class="line">ret = devm_request_threaded_irq(&amp;pdev-&gt;dev, irq, <span class="literal">NULL</span>,</span><br><span class="line">                                demo_irq_thread, IRQF_ONESHOT,</span><br><span class="line">                                dev_name(&amp;pdev-&gt;dev), priv);</span><br><span class="line"><span class="keyword">if</span> (ret)</span><br><span class="line">    <span class="keyword">return</span> ret;</span><br></pre></td></tr></table></figure>
+
+<p>如果需要先在硬中断里确认来源，就用实际的 <code>handler</code> 替换 <code>NULL</code>。确认本设备触发后返回 <code>IRQ_WAKE_THREAD</code>，由内核唤醒线程。电平中断应在 <code>thread_fn</code> 返回前清除设备的中断源，否则解除屏蔽后容易立刻再次触发。</p>
+<h2 id="3-用工作队列延后处理"><a href="#3-用工作队列延后处理" class="headerlink" title="3. 用工作队列延后处理"></a>3. 用工作队列延后处理</h2><ul>
+<li><strong>系统工作队列</strong>用 <code>INIT_WORK()</code> 初始化，在 IRQ 回调里调用 <code>schedule_work()</code>，退出时调用 <code>cancel_work_sync()</code>。</li>
+<li><strong>自建工作队列</strong>用 <code>alloc_workqueue()</code> 创建，提交改用 <code>queue_work()</code>。退出时先同步取消工作，再调用 <code>destroy_workqueue()</code>。普通工作队列由 CMWQ 管理后端工作线程池。</li>
+<li><strong>延迟工作</strong>用 <code>INIT_DELAYED_WORK()</code> 和 <code>schedule_delayed_work()</code>，延迟用 <code>msecs_to_jiffies()</code> 换算，退出时对应调用 <code>cancel_delayed_work_sync()</code>。</li>
+</ul>
+<p>普通工作队列的回调可以睡眠。回调可用 <code>container_of()</code> 从 <code>struct work_struct *</code> 找回私有数据。同一个工作已经在排队时，重复提交会合并。需要逐个处理事件时，在驱动里保存事件或计数。</p>
+<p>看旧驱动会遇到 <code>tasklet_setup()</code> → <code>tasklet_schedule()</code> → <code>tasklet_kill()</code>。Tasklet 基于软中断执行，回调不能睡眠。<code>open_softirq()</code> 和 <code>raise_softirq()</code> 面向内核预定义的软中断类型，写普通设备驱动时通常用线程化 IRQ 或工作队列。</p>
+<h2 id="4-卸载与排查"><a href="#4-卸载与排查" class="headerlink" title="4. 卸载与排查"></a>4. 卸载与排查</h2><p>手动管理时，先关闭设备的中断源，再用 <code>free_irq(irq, data)</code> 注销回调，<code>data</code> 与注册时保持一致。等中断回调退出后，同步取消已排队的工作，最后释放回调依赖的资源。<code>devm_request_threaded_irq()</code> 注册的 IRQ 会自动注销。需要在 <code>remove()</code> 中先停回调再拆资源时，调用 <code>devm_free_irq()</code>。</p>
+<p>调试时对比触发前后的 <code>cat /proc/interrupts</code>。计数不动就查设备的中断使能、IRQ 映射和触发类型。计数持续上涨就查状态位是否清除，以及电平是否已经撤销。</p>
+<h2 id="5-底层怎么写：从-GIC-分发到外设清中断"><a href="#5-底层怎么写：从-GIC-分发到外设清中断" class="headerlink" title="5. 底层怎么写：从 GIC 分发到外设清中断"></a>5. 底层怎么写：从 GIC 分发到外设清中断</h2><p><code>request_irq()</code> 在内核里会走 <code>request_threaded_irq()</code>，由 <code>__setup_irq()</code> 把回调和 <code>dev_id</code> 挂到对应的 <code>irq_desc</code> 上。以 ARM GICv3 的普通外设中断为例，CPU 进入 <code>gic_handle_irq()</code> 后，内核通过 <code>irq_domain</code> 将 GIC 的硬件中断号找到对应的 IRQ 描述符，再由通用 IRQ 层调用驱动注册的回调。GIC 的应答和 EOI 由内核的中断控制器驱动处理，外设内部的中断状态由设备驱动按芯片手册处理。</p>
+<p>以一个内存映射外设为例。假设 <code>INT_STATUS</code> 是写 1 清除（W1C）的状态寄存器，<code>INT_ENABLE</code> 是普通读写寄存器，示例只使用 <code>INT_DONE</code> 这一路中断。下面的偏移和位号是示意值。</p>
+<figure class="highlight c"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br></pre></td><td class="code"><pre><span class="line"><span class="meta">#<span class="keyword">define</span> INT_STATUS  0x10</span></span><br><span class="line"><span class="meta">#<span class="keyword">define</span> INT_ENABLE  0x14</span></span><br><span class="line"><span class="meta">#<span class="keyword">define</span> INT_DONE    BIT(0)</span></span><br><span class="line"></span><br><span class="line"><span class="type">static</span> <span class="type">irqreturn_t</span> <span class="title function_">demo_irq</span><span class="params">(<span class="type">int</span> irq, <span class="type">void</span> *data)</span></span><br><span class="line">&#123;</span><br><span class="line">    <span class="class"><span class="keyword">struct</span> <span class="title">demo_dev</span> *<span class="title">priv</span> =</span> data;</span><br><span class="line">    u32 status = readl(priv-&gt;base + INT_STATUS);</span><br><span class="line"></span><br><span class="line">    <span class="keyword">if</span> (!(status &amp; INT_DONE))</span><br><span class="line">        <span class="keyword">return</span> IRQ_NONE;</span><br><span class="line"></span><br><span class="line">    writel(INT_DONE, priv-&gt;base + INT_STATUS);</span><br><span class="line">    <span class="keyword">return</span> IRQ_HANDLED;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
+
+<p><code>probe()</code> 里用 <code>devm_platform_ioremap_resource(pdev, 0)</code> 得到 <code>priv-&gt;base</code>，用 <code>IS_ERR()</code> 和 <code>PTR_ERR()</code> 处理失败。取到 IRQ 号后，按下面的顺序操作设备。</p>
+<figure class="highlight c"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br></pre></td><td class="code"><pre><span class="line">writel(<span class="number">0</span>, priv-&gt;base + INT_ENABLE);           <span class="comment">/* 关闭设备中断 */</span></span><br><span class="line">writel(INT_DONE, priv-&gt;base + INT_STATUS);    <span class="comment">/* 清掉旧的完成标志 */</span></span><br><span class="line"></span><br><span class="line">ret = devm_request_irq(&amp;pdev-&gt;dev, irq, demo_irq, <span class="number">0</span>,</span><br><span class="line">                       dev_name(&amp;pdev-&gt;dev), priv);</span><br><span class="line"><span class="keyword">if</span> (ret)</span><br><span class="line">    <span class="keyword">return</span> ret;</span><br><span class="line"></span><br><span class="line">writel(INT_DONE, priv-&gt;base + INT_ENABLE);    <span class="comment">/* 回调就绪后开中断 */</span></span><br></pre></td></tr></table></figure>
+
+<p>W1C 寄存器直接写要清除的位掩码。把读出的整个 <code>status</code> 写回，会顺手清掉里面其他值为 <code>1</code> 的标志。屏蔽和清除是两步。屏蔽控制设备能否发出中断请求，清除用于消掉已经挂起的事件。<code>remove()</code> 里用 <code>writel(0, priv-&gt;base + INT_ENABLE)</code> 先关设备中断，再按上一节的顺序注销 IRQ 和清理资源。如果设备手册要求通过读回寄存器来确认写入已到达外设，就在对应的写操作后读回。</p>
+<p><a target="_blank" rel="noopener" href="https://docs.kernel.org/core-api/genericirq.html">Linux Generic IRQ</a> · <a target="_blank" rel="noopener" href="https://docs.kernel.org/core-api/workqueue.html">Linux Workqueue</a> · <a target="_blank" rel="noopener" href="https://docs.kernel.org/driver-api/device-io.html">Linux 设备 I&#x2F;O API</a> · <a target="_blank" rel="noopener" href="https://github.com/torvalds/linux/blob/v6.12/drivers/irqchip/irq-gic-v3.c">GICv3 驱动源码</a></p>
+
+      </section>
+
+      
+      
+        <nav class="article-nav">
+          
+          
+            <div class="article-nav-item layout-padding">
+  <article class="card-container article-nav-card content-padding--primary soft-size--large soft-style--box">
+    
+    <div class="card-text">
+      
+        <a href="/2026/12/06/linux-character-device-notes/" itemprop="url">
+          <h2 class="card-text--title text-ellipsis">Linux 字符设备学习笔记：从 cdev 到 miscdevice</h2>
+        </a>
+      
+      <div class="card-text--row">Older</div>
+    </div>
+  </article>
+</div>
+          
+        </nav>
+      
+
+      <section class="page-message-container layout-padding">
+        
+
+
+  
+  
+
+  
+  
+
+
+      </section>
+    </div>
+    <div class="widget-info article-sidebar">
+      
+<details class="article-toc layout-margin" open>
+  <summary id="article-toc-label">文章目录</summary>
+  <nav aria-labelledby="article-toc-label">
+    <ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#1-%E8%8E%B7%E5%8F%96%E5%B9%B6%E6%B3%A8%E5%86%8C-IRQ"><span class="toc-text">1. 获取并注册 IRQ</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#2-%E9%9C%80%E8%A6%81%E7%9D%A1%E7%9C%A0%E6%97%B6%E7%94%A8%E7%BA%BF%E7%A8%8B%E5%8C%96%E4%B8%AD%E6%96%AD"><span class="toc-text">2. 需要睡眠时用线程化中断</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#3-%E7%94%A8%E5%B7%A5%E4%BD%9C%E9%98%9F%E5%88%97%E5%BB%B6%E5%90%8E%E5%A4%84%E7%90%86"><span class="toc-text">3. 用工作队列延后处理</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#4-%E5%8D%B8%E8%BD%BD%E4%B8%8E%E6%8E%92%E6%9F%A5"><span class="toc-text">4. 卸载与排查</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#5-%E5%BA%95%E5%B1%82%E6%80%8E%E4%B9%88%E5%86%99%EF%BC%9A%E4%BB%8E-GIC-%E5%88%86%E5%8F%91%E5%88%B0%E5%A4%96%E8%AE%BE%E6%B8%85%E4%B8%AD%E6%96%AD"><span class="toc-text">5. 底层怎么写：从 GIC 分发到外设清中断</span></a></li></ol>
+  </nav>
+</details>
+
+
+
+      <section class="widget-author widget-item layout-margin content-padding--primary soft-size--large soft-style--box">
+  <div class="widget-body">
+    
+      <img src="https://github.com/afterTvT.png" class="soft-size--round soft-style--box" alt="afterTvT">
+    
+    
+      <h2>afterTvT</h2>
+    
+    
+      <p>记录学习、技术与生活</p>
+    
+
+    <div class="count-box">
+      <div class="count-box--item">
+        <svg class="icon icon-article" viewBox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg">
+  <path d="M240.51564747 647.74217627h196.07203239c16.59071043 0 30.16492806-13.57421762 30.16492805-30.16492806V165.10332731c0-33.18142087-30.16492806-60.32985613-60.32985612-60.32985611H245.04038668C225.43318342 104.7734712 210.35071939 119.85593522 210.35071939 139.46313845V617.57724821c0 16.59071043 13.57421762 30.16492806 30.16492808 30.16492806z m663.62841731-452.47392089v482.63884894c0 33.18142087-27.14843525 60.32985613-60.32985612 60.32985613H180.18579134c-33.18142087 0-60.32985613-27.14843525-60.32985612-60.32985613V195.26825538c-49.77213131 0-90.49478418 40.72265287-90.49478417 90.49478417v452.4739209c0 49.77213131 40.72265287 90.49478418 90.49478417 90.49478417h286.56681657c16.59071043 0 30.16492806 13.57421762 30.16492807 30.16492807s13.57421762 30.16492806 30.16492805 30.16492806h90.49478418c16.59071043 0 30.16492806-13.57421762 30.16492805-30.16492806s13.57421762-30.16492806 30.16492807-30.16492807h286.56681657c49.77213131 0 90.49478418-40.72265287 90.49478417-90.49478417V285.76303955c0-49.77213131-40.72265287-90.49478418-90.49478417-90.49478417zM587.41232014 647.74217627h191.54729318c19.60720323 0 34.68966726-15.08246403 34.68966729-34.68966727V134.93839925c0-16.59071043-13.57421762-30.16492806-30.16492808-30.16492805H617.57724821c-30.16492806 0-60.32985613 27.14843525-60.32985612 60.32985611v452.4739209c0 16.59071043 13.57421762 30.16492806 30.16492805 30.16492806z" fill="currentColor"></path>
+</svg>
+        <span>12</span>
+      </div>
+      <div class="count-box--item">
+        <svg class="icon icon-categories" viewBox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg">
+  <path d="M900.3614811 257.09082106h-339.81629553l-67.96326003-101.9448889c-19.41807444-29.12711113-48.54518557-43.69066667-82.52681443-43.69066667H123.6385189c-53.39970333 0-97.09036999 43.69066667-97.09037113 97.09036999v582.54222222c0 53.39970333 43.69066667 97.09036999 97.09037113 97.09037002h776.7229622c53.39970333 0 97.09036999-43.69066667 97.09037113-97.09037002V354.18119104c0-53.39970333-43.69066667-97.09036999-97.09037113-97.09036998z m-97.09036999 242.72592554H220.72888889c-24.27259221 0-48.54518557-24.27259221-48.54518556-48.54518556s24.27259221-48.54518557 48.54518556-48.54518444h582.54222222c24.27259221 0 48.54518557 24.27259221 48.54518556 48.54518444s-24.27259221 48.54518557-48.54518556 48.54518556z" fill="currentColor"></path>
+</svg>
+        1
+      </div>
+      <div class="count-box--item">
+        <svg class="icon icon-tags" viewBox="0 0 1098 1024" version="1.1" xmlns="http://www.w3.org/2000/svg">
+  <path d="M283.42180005 272q0-28.38857157-20.09142843-48.48000001t-48.47999998-20.09142842-48.48000002 20.09142842-20.09142846 48.48000001 20.09142846 48.48 48.48000002 20.09142843 48.47999998-20.09142843 20.09142843-48.48zM855.0332285 580.57142843q0 28.38857157-19.81714313 48.2057147l-263.03999997 263.58857157q-20.9142853 19.81714313-48.75428534 19.81714312-28.38857157 0-48.20571468-19.81714312l-383.04-383.58857157q-20.36571468-19.81714313-34.55999999-54.10285688t-14.19428534-62.6742853l0-222.85714313q0-27.84000002 20.36571469-48.20571469t48.2057147-20.36571466l222.85714313 0q28.38857157 0 62.6742853 14.19428529t54.65142842 34.55999999l383.04000001 382.49142843q19.81714313 20.9142853 19.81714314 48.75428532zM1060.74751475 580.57142843q0 28.38857157-19.81714313 48.2057147l-263.04 263.58857157q-20.9142853 19.81714313-48.75428531 19.81714312-19.26857155 0-31.61142843-7.47428531t-28.38857159-24.13714314l251.79428534-251.7942853q19.81714313-19.81714313 19.81714308-48.20571469 0-27.84000002-19.81714308-48.75428531l-383.04000001-382.49142845q-20.36571468-20.36571468-54.65142842-34.55999999t-62.67428532-14.19428534l120 0q28.38857157 0 62.67428532 14.19428534t54.65142842 34.55999999l383.03999998 382.49142845q19.81714313 20.9142853 19.81714314 48.75428531z" fill="currentColor"></path>
+</svg>
+        31
+      </div>
+    </div>
+  </div>
+</section>
+
+      
+<section class="widet-notice widget-item layout-margin content-padding--primary soft-size--large soft-style--box">
+  <div class="widget-title">
+    <svg class="icon icon-notice" viewBox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg">
+  <path d="M512 945.02305225v28.15620663a24.27259221 24.27259221 0 0 1-24.27259221 24.27259335H394.0352a48.54518557 48.54518557 0 0 1-41.74885888-23.78714112l-110.68302222-184.47170332a132.04290333 132.04290333 0 0 1-17.47626667-48.54518557h118.4502511a200.97706667 200.97706667 0 0 1 76.21594113 14.56355556l20.38897777 133.49925888a48.54518557 48.54518557 0 0 0 36.40888888 27.67075555l16.01991111 2.91271112a24.27259221 24.27259221 0 0 1 20.38897778 25.72894889zM997.45185223 463.45481443a194.18074112 194.18074112 0 0 1-38.8361489 116.50844445 24.75804445 24.75804445 0 0 1-36.4088889 0l-34.95253333-34.95253333a24.27259221 24.27259221 0 0 1-2.91271111-30.58346667 97.09036999 97.09036999 0 0 0 0-106.79940665 24.27259221 24.27259221 0 0 1 2.91271111-30.58346666l34.95253333-34.95253334a24.75804445 24.75804445 0 0 1 18.93262223-7.28177777 26.2144 26.2144 0 0 1 17.47626667 9.70903665A194.18074112 194.18074112 0 0 1 997.45185223 463.45481443z m-194.18074112-388.36148111v776.72296335a48.54518557 48.54518557 0 0 1-48.54518556 48.54518443h-28.64165888a48.54518557 48.54518557 0 0 1-33.98163001-14.07810332l-145.63555556-143.20829668A291.27111111 291.27111111 0 0 0 342.57730333 657.63555556H172.18370333a145.63555556 145.63555556 0 0 1-145.63555556-145.63555556v-97.09036999a145.63555556 145.63555556 0 0 1 145.63555556-145.63555556h170.3936a291.27111111 291.27111111 0 0 0 206.31703779-85.43952668l145.63555555-143.20829554a48.54518557 48.54518557 0 0 1 33.98162888-14.07810446H754.72592555a48.54518557 48.54518557 0 0 1 48.54518556 48.54518555z" fill="currentColor"></path>
+</svg>
+    <span>NOTICE</span>
+  </div>
+  <div class="widget-body">
+    <p>flex-block主题部分重构，详情查看https://github.com/miiiku/flex-block</p>
+  </div>
+</section>
+
+
+      <section class="widget-categories widget-item layout-margin content-padding--primary soft-size--large soft-style--box">
+  <div class="widget-title">
+    <svg class="icon icon-categories" viewBox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg">
+  <path d="M900.3614811 257.09082106h-339.81629553l-67.96326003-101.9448889c-19.41807444-29.12711113-48.54518557-43.69066667-82.52681443-43.69066667H123.6385189c-53.39970333 0-97.09036999 43.69066667-97.09037113 97.09036999v582.54222222c0 53.39970333 43.69066667 97.09036999 97.09037113 97.09037002h776.7229622c53.39970333 0 97.09036999-43.69066667 97.09037113-97.09037002V354.18119104c0-53.39970333-43.69066667-97.09036999-97.09037113-97.09036998z m-97.09036999 242.72592554H220.72888889c-24.27259221 0-48.54518557-24.27259221-48.54518556-48.54518556s24.27259221-48.54518557 48.54518556-48.54518444h582.54222222c24.27259221 0 48.54518557 24.27259221 48.54518556 48.54518444s-24.27259221 48.54518557-48.54518556 48.54518556z" fill="currentColor"></path>
+</svg>
+      <span>CATEGORIES</span>
+  </div>
+  <div class="widget-body">
+    <ul class="categories-list">
+      
+        <li class="categories-list-item">
+          <a href="/categories/%E6%8A%80%E6%9C%AF%E7%AC%94%E8%AE%B0/">
+            技术笔记 (12)
+          </a>
+        </li>
+        
+    </ul>
+  </div>
+</section>
+
+      <section class="widget-tags widget-item  layout-margin content-padding--primary soft-size--large soft-style--box">
+  <div class="widget-title">
+    <svg class="icon icon-tags" viewBox="0 0 1098 1024" version="1.1" xmlns="http://www.w3.org/2000/svg">
+  <path d="M283.42180005 272q0-28.38857157-20.09142843-48.48000001t-48.47999998-20.09142842-48.48000002 20.09142842-20.09142846 48.48000001 20.09142846 48.48 48.48000002 20.09142843 48.47999998-20.09142843 20.09142843-48.48zM855.0332285 580.57142843q0 28.38857157-19.81714313 48.2057147l-263.03999997 263.58857157q-20.9142853 19.81714313-48.75428534 19.81714312-28.38857157 0-48.20571468-19.81714312l-383.04-383.58857157q-20.36571468-19.81714313-34.55999999-54.10285688t-14.19428534-62.6742853l0-222.85714313q0-27.84000002 20.36571469-48.20571469t48.2057147-20.36571466l222.85714313 0q28.38857157 0 62.6742853 14.19428529t54.65142842 34.55999999l383.04000001 382.49142843q19.81714313 20.9142853 19.81714314 48.75428532zM1060.74751475 580.57142843q0 28.38857157-19.81714313 48.2057147l-263.04 263.58857157q-20.9142853 19.81714313-48.75428531 19.81714312-19.26857155 0-31.61142843-7.47428531t-28.38857159-24.13714314l251.79428534-251.7942853q19.81714313-19.81714313 19.81714308-48.20571469 0-27.84000002-19.81714308-48.75428531l-383.04000001-382.49142845q-20.36571468-20.36571468-54.65142842-34.55999999t-62.67428532-14.19428534l120 0q28.38857157 0 62.67428532 14.19428534t54.65142842 34.55999999l383.03999998 382.49142845q19.81714313 20.9142853 19.81714314 48.75428531z" fill="currentColor"></path>
+</svg>
+    <span>TAGS</span>
+  </div>
+  <div class="widget-body">
+    <div class="tags-cloud">
+      <a href="/tags/C-%E8%AF%AD%E8%A8%80/" style="font-size: 10px;" class="tags-cloud-0">C 语言</a> <a href="/tags/C/" style="font-size: 10px;" class="tags-cloud-0">C++</a> <a href="/tags/CMake/" style="font-size: 10px;" class="tags-cloud-0">CMake</a> <a href="/tags/CubeMX/" style="font-size: 10px;" class="tags-cloud-0">CubeMX</a> <a href="/tags/C%E8%AF%AD%E8%A8%80/" style="font-size: 10px;" class="tags-cloud-0">C语言</a> <a href="/tags/FreeRTOS/" style="font-size: 10px;" class="tags-cloud-0">FreeRTOS</a> <a href="/tags/GCC/" style="font-size: 10px;" class="tags-cloud-0">GCC</a> <a href="/tags/GitHub-Pages/" style="font-size: 10px;" class="tags-cloud-0">GitHub Pages</a> <a href="/tags/HAL/" style="font-size: 10px;" class="tags-cloud-0">HAL</a> <a href="/tags/Hexo/" style="font-size: 10px;" class="tags-cloud-0">Hexo</a> <a href="/tags/Kbuild/" style="font-size: 13.33px;" class="tags-cloud-3">Kbuild</a> <a href="/tags/Linux/" style="font-size: 16.67px;" class="tags-cloud-7">Linux</a> <a href="/tags/Linux-%E9%A9%B1%E5%8A%A8/" style="font-size: 16.67px;" class="tags-cloud-7">Linux 驱动</a> <a href="/tags/Makefile/" style="font-size: 10px;" class="tags-cloud-0">Makefile</a> <a href="/tags/OpenCV/" style="font-size: 10px;" class="tags-cloud-0">OpenCV</a> <a href="/tags/PID/" style="font-size: 10px;" class="tags-cloud-0">PID</a> <a href="/tags/RK3568/" style="font-size: 10px;" class="tags-cloud-0">RK3568</a> <a href="/tags/RTOS/" style="font-size: 10px;" class="tags-cloud-0">RTOS</a> <a href="/tags/STM32/" style="font-size: 16.67px;" class="tags-cloud-7">STM32</a> <a href="/tags/Ubuntu/" style="font-size: 10px;" class="tags-cloud-0">Ubuntu</a> <a href="/tags/%E4%B8%AD%E6%96%AD/" style="font-size: 10px;" class="tags-cloud-0">中断</a> <a href="/tags/%E5%8D%9A%E5%AE%A2%E6%90%AD%E5%BB%BA/" style="font-size: 10px;" class="tags-cloud-0">博客搭建</a> <a href="/tags/%E5%8D%A1%E5%B0%94%E6%9B%BC%E6%BB%A4%E6%B3%A2/" style="font-size: 10px;" class="tags-cloud-0">卡尔曼滤波</a> <a href="/tags/%E5%91%BD%E4%BB%A4%E8%A1%8C/" style="font-size: 10px;" class="tags-cloud-0">命令行</a> <a href="/tags/%E5%AD%97%E7%AC%A6%E8%AE%BE%E5%A4%87/" style="font-size: 10px;" class="tags-cloud-0">字符设备</a> <a href="/tags/%E5%B5%8C%E5%85%A5%E5%BC%8F/" style="font-size: 20px;" class="tags-cloud-10">嵌入式</a> <a href="/tags/%E5%B5%8C%E5%85%A5%E5%BC%8F-Linux/" style="font-size: 16.67px;" class="tags-cloud-7">嵌入式 Linux</a> <a href="/tags/%E6%8E%A7%E5%88%B6%E7%AE%97%E6%B3%95/" style="font-size: 13.33px;" class="tags-cloud-3">控制算法</a> <a href="/tags/%E7%B3%BB%E7%BB%9F%E7%BC%96%E7%A8%8B/" style="font-size: 10px;" class="tags-cloud-0">系统编程</a> <a href="/tags/%E8%AE%A1%E7%AE%97%E6%9C%BA%E8%A7%86%E8%A7%89/" style="font-size: 10px;" class="tags-cloud-0">计算机视觉</a> <a href="/tags/%E9%80%9A%E4%BF%A1%E5%8D%8F%E8%AE%AE/" style="font-size: 10px;" class="tags-cloud-0">通信协议</a>
+    </div>
+  </div>
+</section>
+    </div>
+  </article>
+</div>
+
+
+    <!-- footer container -->
+<footer id="footer" class="footer">
+  <div class="footer-container">
+    
+    <div class="social-icons">
+      
+        
+      
+        
+      
+        
+      
+        
+          <a href="https://github.com/afterTvT" class="soft-size--primary soft-style--box" target="_blank" rel="noopener noreferrer">
+            <svg class="icon icon-github" viewBox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg">
+  <path d="M64.6 512c0 195.6 125.4 361.9 300.1 422.9 23.5 5.9 19.9-10.8 19.9-22.2v-77.6c-135.8 15.9-141.3-74-150.5-89-18.5-31.5-61.9-39.5-49-54.5 31-15.9 62.5 4 98.9 58 26.4 39.1 77.9 32.5 104.1 26 5.7-23.5 17.9-44.5 34.7-60.9-140.7-25.2-199.4-111.1-199.4-213.3 0-49.5 16.4-95.1 48.4-131.8-20.4-60.6 1.9-112.4 4.9-120.1 58.2-5.2 118.5 41.6 123.3 45.3 33.1-8.9 70.8-13.7 112.9-13.7 42.4 0 80.3 4.9 113.5 13.9 11.3-8.6 67.3-48.8 121.4-43.9 2.9 7.7 24.7 58.3 5.5 118.1 32.5 36.8 49 82.8 49 132.4 0 102.3-59 188.3-200.2 213.2 23.5 23.3 38.1 55.5 38.1 91.1v112.7c0.8 9 0 17.9 15.1 17.9C832.7 877 960.4 709.4 960.4 512.1c0-247.5-200.6-447.9-447.9-447.9C265 64.1 64.6 264.5 64.6 512z"></path>
+</svg>
+          </a>
+        
+      
+        
+      
+    </div>
+     
+    <p>&copy; 2026 <a href="/" target="_blank">afterTvT</a></p>
+
+    
+
+    <p>Powered by <a href="https://hexo.io" target="_blank" rel="noopener noreferrer">Hexo</a> Theme - <a href="https://github.com/miiiku/flex-block" target="_blank" rel="noopener noreferrer author">flex-block</a></p>
+
+    <p>
+      <a href="javascript:;" id="theme-light">🌞 浅色</a>
+      <a href="javascript:;" id="theme-dark">🌛 深色</a>
+      <a href="javascript:;" id="theme-auto">🤖️ 自动</a>
+    </p>
+  </div>
+</footer>
+  </div>
+
+  <div class="back-to-top-fixed soft-size--round soft-style--box">
+    <svg class="icon icon-back-to-top" viewBox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg">
+      <path d="M725.333333 426.666667c-12.8 0-21.333333-4.266667-29.866667-12.8l-213.333333-213.333333c-17.066667-17.066667-17.066667-42.666667 0-59.733333s42.666667-17.066667 59.733333 0l213.333333 213.333333c17.066667 17.066667 17.066667 42.666667 0 59.733333C746.666667 422.4 738.133333 426.666667 725.333333 426.666667z"></path>
+      <path d="M298.666667 426.666667c-12.8 0-21.333333-4.266667-29.866667-12.8-17.066667-17.066667-17.066667-42.666667 0-59.733333l213.333333-213.333333c17.066667-17.066667 42.666667-17.066667 59.733333 0s17.066667 42.666667 0 59.733333l-213.333333 213.333333C320 422.4 311.466667 426.666667 298.666667 426.666667z"></path>
+      <path d="M512 896c-25.6 0-42.666667-17.066667-42.666667-42.666667L469.333333 170.666667c0-25.6 17.066667-42.666667 42.666667-42.666667s42.666667 17.066667 42.666667 42.666667l0 682.666667C554.666667 878.933333 537.6 896 512 896z"></path>
+    </svg>
+  </div>
+
+  
+  
+
+
+
+
+
+
+
+
+<!-- copy button  -->
+<script src="https://cdn.jsdelivr.net/npm/clipboard@2.0.11/dist/clipboard.min.js"></script>
+
+<!-- https://clipboardjs.com/ -->
+
+
+
+
+
+
+
+
+
+
+  
+
+
+  
+
+
+  
+
+
+
+
+<script src="/js/script.js"></script>
+
+
+  
+  <!-- 尾部用户自定义相关内容 -->
+</body>
+</html>
